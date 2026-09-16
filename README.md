@@ -148,4 +148,4 @@ plasma cutting functionality including THC, probing, arc start, and cut manageme
 - [LinuxCNC](https://linuxcnc.org)
 - [QtPyVCP](https://www.qtpyvcp.com)
 - [QTPlasmaC](https://linuxcnc.org/docs/html/customizing/qtplasmac.html)
-- [MonoKrom GitHub](https://github.com/joco-nz/monokrom-vcp)
+- [MonoKrom Documentation](https://kcjengr.github.io/monokrom/index.html)
