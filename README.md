@@ -1,6 +1,11 @@
 # MonoKrom Virtual Control Panel
 
-Monochrome style VCPs for LinuxCNC controlled Lathes, Mills and Plasma cutters.
+NOTE:  the most active branch is "pyside6" as we transition to support for Debian Trixie and beyond.  There has been some work to back port to the "main" branch but it is starting to lag. At some point in the near future pyside6 will become default.
+
+
+**-------------- BELOW THIS LINE IS OUT OF DATE - TRANSITION TO pyside6 branch and Debian Trixie --------------**
+
+Monochrome style VCPs for LinuxCNC controlled Lathes, Mills and Plasma cutters. 
 
 *Mill*
 
