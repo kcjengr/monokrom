@@ -7,7 +7,7 @@ initialized. This ensures all VCP widgets are ready to receive HAL signals.
 
 MonoKrom uses `custom_postgui.hal` to source `postgui.hal`:
 
-```hal
+```text
 # custom_postgui.hal
 # Include your custom_postgui HAL commands here
 # This file will not be overwritten when you run PNCconf again
@@ -31,7 +31,7 @@ LinuxCNC internal signals to plasmac parameters and VCP widget indicators.
 
 ### Axis Limit Connections
 
-```hal
+```text
 # Map axis limits to plasmac parameters
 setp plasmac.x-min-limit -2.0
 setp plasmac.x-max-limit 1200.0
@@ -44,7 +44,7 @@ These limits are used by plasmac for boundary checking during cutting operations
 
 ### PlasmaC Parameter Mappings
 
-```hal
+```text
 # Cut parameters from plasmac to VCP
 net plasmac.cut-feed-rate => halui.feed-override
 net plasmac.cut-height => ...
@@ -57,7 +57,7 @@ net plasmac.pierce-delay => ...
 
 ### Probe Settings
 
-```hal
+```text
 # Float switch travel distance
 net plasmac.float-switch-travel => ...
 
@@ -73,7 +73,7 @@ net plasmac.probe-test => ...
 
 ### THC Settings
 
-```hal
+```text
 # THC enable/disable
 net plasmac.thc-enable => ...
 
@@ -97,7 +97,7 @@ net plasmac.height-per-volt => ...
 
 ### Arc Settings
 
-```hal
+```text
 # Arc OK voltage thresholds
 net plasmac.arc-ok-high => ...
 net plasmac.arc-ok-low => ...
@@ -114,7 +114,7 @@ net plasmac.arc-retry-delay => ...
 
 ### Scribe Settings
 
-```hal
+```text
 # Scribe arming delay
 net plasmac.scribe-arm-delay => ...
 
@@ -126,7 +126,7 @@ net plasmac.scribe-on-delay => ...
 
 These pins drive the status LED indicators on the Main Tab:
 
-```hal
+```text
 # Consumable changing indicator
 net plasmac.consumable-changing => mk_led.consumable-changing
 
@@ -154,7 +154,7 @@ net plasmac.cut-time => mk_dro.cut-time
 
 ### Cycle Start Connections
 
-```hal
+```text
 # Program state indicators
 net program-is-paused => cycle_start.paused
 net program-is-running => cycle_start.running
@@ -166,7 +166,7 @@ net machine-is-homed => machine.homed
 
 For pendant or external control integration:
 
-```hal
+```text
 # Pendant macro buttons
 net pendant.macro0 => halui.mdi-command.0
 net pendant.macro1 => halui.mdi-command.1
@@ -179,7 +179,7 @@ net pendant.macro3 => halui.mdi-command.3
 
 This file contains simulator-specific HAL connections:
 
-```hal
+```text
 # Simulated axis positions for VTK backplot
 # (These connect simulated joint positions to the VTK display)
 ```
@@ -191,7 +191,7 @@ This file contains simulator-specific HAL connections:
 To add a custom LED indicator:
 
 1. Create a HAL pin connection:
-   ```hal
+   ```text
    net my-custom-signal => mk_led.my-custom-led
    ```
 
@@ -202,7 +202,7 @@ To add a custom LED indicator:
 To add a custom digital readout:
 
 1. Create a HAL pin connection:
-   ```hal
+   ```text
    net my-custom-value => mk_dro.my-custom-dro
    ```
 

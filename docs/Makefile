@@ -16,6 +16,6 @@ html:
 	@$(SPHINXBUILD) -b html $(SPHINXOPTS) "$(SOURCEDIR)" "$(BUILDDIR)"
 
 clean:
-	rm -rf "$(BUILDDIR)"/*
+	rm -rf _build
 
 .PHONY: help html clean Makefile

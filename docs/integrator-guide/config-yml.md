@@ -62,7 +62,7 @@ file_locations:
 
 The main `config.yml` is located at:
 ```
-src/monokrom/src/monokrom/plasma/config.yml
+src/monokrom/plasma/config.yml
 ```
 
 ### VCP Information
@@ -108,7 +108,7 @@ plasmaprocesses:
 ```
 
 This plugin provides the SQLite-backed plasma process database. It requires the forked
-qtpyvcp branch (`plasma_db`).
+qtpyvcp branch: `pyside6` for current Debian 13 work, or `main` for legacy Debian 12/PyQt5.
 
 #### File Locations Plugin
 

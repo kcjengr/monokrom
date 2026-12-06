@@ -91,7 +91,7 @@ Laser On     ────────────────────│ Dig
 All digital inputs that use mechanical switches should be debounced. MonoKrom uses the
 `dbounce` component (LinuxCNC's modern debounce solution):
 
-```hal
+```text
 # In qtplasmac_connections.hal or custom.hal
 loadrt dbounce names=db_float,db_ohmic,db_breakaway,db_arcok
 addf db_float     servo-thread
@@ -198,7 +198,7 @@ Where:
 
 The plasmac component has a built-in low-pass filter for arc voltage noise:
 
-```hal
+```text
 # In custom.hal — set only if Halscope shows noise issues
 setp plasmac.lowpass-frequency 100  # 100 Hz cutoff
 ```

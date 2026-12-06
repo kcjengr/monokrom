@@ -1,4 +1,10 @@
-# Installation
+# Installation — Legacy Debian 12
+
+```{warning}
+Debian 12 / `main` / PyQt5 is a **legacy** path, retained for existing installations. New
+installations should use [Debian 13 (Trixie)](../debian_13_trixie/index.md) with the `pyside6`
+branch.
+```
 
 ## Prerequisites
 
@@ -35,13 +41,16 @@ curl -fsSL https://repository.qtpyvcp.com/install.sh | sudo sh
 sudo apt install python3-monokrom
 ```
 
-### 3. Install Simulation Config
+### 3. Simulation Config
+
+For a source install:
 
 ```bash
 monokrom_plasma --install-sim
 ```
 
-This copies the simulation configuration files to `~/linuxcnc/configs/sim.monokrom/`.
+This copies the simulation configuration files to `~/linuxcnc/configs/sim.monokrom/`. For an
+APT install, the package post-install script already copies them; skip this step.
 
 ### 4. Start LinuxCNC Simulator
 
@@ -157,6 +166,9 @@ git clone https://github.com/kcjengr/monokrom
 cd monokrom
 python3 -m pip install -e .
 ```
+
+This legacy branch uses PyQt5. If you are building from a source checkout, generate its Qt
+resources with the matching Qt5 tools (`pyrcc5`/`pyuic5`) before the first launch.
 
 ### 5. Install Simulation Config
 

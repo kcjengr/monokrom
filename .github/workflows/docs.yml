@@ -7,7 +7,7 @@ on:
     branches: [pyside6]
     paths:
       - '.github/workflows/docs.yml'
-      - 'docs/'
+      - 'docs/**'
   workflow_dispatch:
 
 permissions:
@@ -36,7 +36,7 @@ jobs:
         run: pip install sphinx myst-parser sphinx-rtd-theme linkify-it-py
 
       - name: Build documentation
-        run: cd docs && make html
+        run: cd docs && make html SPHINXOPTS="-W --keep-going"
 
       - name: Publish to gh-pages
         env:

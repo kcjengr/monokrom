@@ -48,7 +48,7 @@ hardware connections.
 
 #### Debounce Components
 
-```hal
+```text
 loadrt dbounce names=db_breakaway,db_float,db_ohmic,db_arc-ok
 addf db_float     servo-thread
 addf db_ohmic     servo-thread
@@ -63,7 +63,7 @@ setp db_arc-ok.delay    5
 
 #### Arc Voltage Low-Pass Filter
 
-```hal
+```text
 # Set to 0 (disabled) unless Halscope shows noise issues
 setp plasmac.lowpass-frequency 0
 ```
@@ -71,18 +71,18 @@ setp plasmac.lowpass-frequency 0
 #### Mode-Specific Connections
 
 **Mode 0 (Arc voltage for both THC and soft Arc OK):**
-```hal
+```text
 #net plasmac:arc-voltage-in  ***YOUR_PLASMA_ARC_VOLTAGE***  =>  plasmac.arc-voltage-in
 ```
 
 **Mode 1 (Arc voltage for THC, external Arc OK):**
-```hal
+```text
 #net plasmac:arc-voltage-in  ***YOUR_PLASMA_ARC_VOLTAGE***  =>  plasmac.arc-voltage-in
 #net plasmac:arc-ok-in       ***YOUR_PLASMA_ARC_OK***       =>  db_arc-ok.in
 ```
 
 **Mode 2 (External Arc OK, external THC up/down):**
-```hal
+```text
 #net plasmac:arc-ok-in       ***YOUR_PLASMA_ARC_OK***       =>  db_arc-ok.in
 #net plasmac:move-down       ***YOUR_MOVE_DOWN_SIGNAL***    =>  plasmac.move-down
 #net plasmac:move-up         ***YOUR_MOVE_UP_SIGNAL***      =>  plasmac.move-up
@@ -90,7 +90,7 @@ setp plasmac.lowpass-frequency 0
 
 #### Common Connections (All Modes)
 
-```hal
+```text
 #net plasmac:float-switch    ***YOUR_FLOAT_SWITCH***        =>  db_float.in
 #net plasmac:breakaway       ***YOUR_BREAKAWAY_SWITCH***    =>  db_breakaway.in
 #net plasmac:ohmic-probe     ***YOUR_OHMIC_PROBE***        =>  db_ohmic.in
@@ -100,14 +100,14 @@ setp plasmac.lowpass-frequency 0
 
 #### Scribe Connections (Optional)
 
-```hal
+```text
 #net plasmac:scribe-arm plasmac.scribe-arm => ***YOUR_SCRIBE_ARMING_OUTPUT***
 #net plasmac:scribe-on  plasmac.scribe-on  => ***YOUR_SCRIBE_ON_OUTPUT***
 ```
 
 #### Laser Connection (Optional)
 
-```hal
+```text
 #net qtplasmac:laser_on => ***YOUR_LASER_OUTPUT***
 ```
 
@@ -118,7 +118,7 @@ setp plasmac.lowpass-frequency 0
 This file sources additional HAL files that are loaded after the GUI initializes.
 MonoKrom uses:
 
-```hal
+```text
 source postgui_plasmac_sim.hal
 source postgui_sim_plasmac_sim.hal
 ```
@@ -129,7 +129,7 @@ Contains extensive HAL pin mappings for plasmaC parameters. Key connections:
 
 #### Axis Limit Connections
 
-```hal
+```text
 # Connect axis limits to plasmac
 setp plasmac.x-min-limit -2.0
 setp plasmac.x-max-limit 1200.0
@@ -140,7 +140,7 @@ setp plasmac.z-min-limit -70.0
 
 #### PlasmaC Parameter Mappings
 
-```hal
+```text
 # Cut parameters
 net plasmac.cut-feed-rate => halui.feed-override
 net plasmac.cut-height => ...
@@ -150,7 +150,7 @@ net plasmac.cut-chart => ...
 
 #### Probe Settings
 
-```hal
+```text
 # Float switch travel
 net plasmac.float-switch-travel => ...
 
@@ -163,7 +163,7 @@ net plasmac.ohmic-probe-enable => ...
 
 #### THC Settings
 
-```hal
+```text
 # THC enable
 net plasmac.thc-enable => ...
 
@@ -181,7 +181,7 @@ net plasmac.safe-height => ...
 
 #### Arc Settings
 
-```hal
+```text
 # Arc OK thresholds
 net plasmac.arc-ok-high => ...
 net plasmac.arc-ok-low => ...
@@ -193,7 +193,7 @@ net plasmac.arc-max-starts => ...
 
 #### LED Output Connections
 
-```hal
+```text
 # Status LEDs
 net plasmac.consumable-changing => ...
 net plasmac.cornerlock => ...
@@ -207,7 +207,7 @@ net plasmac.cut-time => ...
 
 #### Cycle Start Connections
 
-```hal
+```text
 # Program state indicators
 net program-is-paused => ...
 net program-is-running => ...
@@ -226,7 +226,7 @@ This file is NOT overwritten by MonoKrom updates. Use it for:
 - Custom signal routing
 - User-specific HAL logic
 
-```hal
+```text
 # Example: Custom debounce for a specific input
 loadrt dbounce names=db_custom
 addf db_custom servo-thread
@@ -265,7 +265,7 @@ For a complete list of HAL pins used by MonoKrom Plasma, see the
 
 Create custom HAL components for debugging:
 
-```hal
+```text
 loadrt and2 count=1
 addf and2 servo-thread
 net debug-and => and2.in1 plasmac.arc-ok

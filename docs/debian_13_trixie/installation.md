@@ -8,10 +8,17 @@
 - LinuxCNC 2.9.8+ (must be installed **before** MonoKrom)
 - **Do not set a root password** during Debian installation — leave it blank
 
-## APT Install (Recommended)
+## APT Install (Packaging Update In Progress)
 
 The shared [qtpyvcp repository](https://repository.qtpyvcp.com/) provides pre-built
-packages for MonoKrom Plasma on Debian 13. This is the simplest install path.
+packages for MonoKrom Plasma on Debian 13.
+
+```{warning}
+The Debian package metadata is still being migrated from PyQt5 to PySide6. If
+`python3-monokrom` pulls in PyQt5 or the VCP fails to find PySide6, use the developer install
+below until the packaging update is complete. The APT path should not be treated as fully
+verified for the `pyside6` branch yet.
+```
 
 > **TODO:** Verify `repository.qtpyvcp.com/install.sh` and `uninstall.sh` still include
 > `python3-monokrom` in their package lists after each repository update. The scripts
@@ -35,13 +42,14 @@ curl -fsSL https://repository.qtpyvcp.com/install.sh | sudo sh
 sudo apt install python3-monokrom
 ```
 
-### 3. Install Simulation Config
+### 3. Simulation Config
 
-```bash
-monokrom_plasma --install-sim
-```
+The package post-install script copies the simulation configuration files to
+`~/linuxcnc/configs/sim.monokrom/`. You do **not** need to run `monokrom_plasma --install-sim`
+for an APT install.
 
-This copies the simulation configuration files to `~/linuxcnc/configs/sim.monokrom/`.
+If the directory is missing, reinstall the package from a desktop terminal using `sudo` so the
+post-install script can copy the files for your user.
 
 ### 4. Start LinuxCNC Simulator
 
@@ -151,13 +159,24 @@ cd monokrom
 python3 -m pip install -e .
 ```
 
-### 5. Install Simulation Config
+### 5. Generate Qt Resources
+
+The generated `_rc.py` files are not committed. Generate them before the first launch:
+
+```bash
+pyside6-rcc src/monokrom/common.qrc -o src/monokrom/common_rc.py
+pyside6-rcc src/monokrom/plasma/monokrom.qrc -o src/monokrom/plasma/monokrom_rc.py
+```
+
+`_ui.py` files are generated for Designer/tooling; the runtime loads the `.ui` files directly.
+
+### 6. Install Simulation Config
 
 ```bash
 monokrom_plasma --install-sim
 ```
 
-### 6. Start LinuxCNC Simulator
+### 7. Start LinuxCNC Simulator
 
 ```bash
 linuxcnc ~/linuxcnc/configs/sim.monokrom/plasmac/plasmac_sim.ini
@@ -170,6 +189,8 @@ cd ~/dev/qtpyvcp
 git pull && python3 -m pip install -e .
 cd ~/dev/monokrom
 git pull && python3 -m pip install -e .
+pyside6-rcc src/monokrom/common.qrc -o src/monokrom/common_rc.py
+pyside6-rcc src/monokrom/plasma/monokrom.qrc -o src/monokrom/plasma/monokrom_rc.py
 ```
 
 ### Uninstalling a Developer Install

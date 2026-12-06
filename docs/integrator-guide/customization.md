@@ -53,9 +53,9 @@ src/monokrom/plasma/sass/
 ### Creating a Custom Style
 
 1. **Create a new SASS file:**
-   ```scss
+   ```text
    // src/monokrom/common/sass/custom.scss
-   @import 'variables';
+   @import 'defaults';
 
    // Override colors
    $primary-color: #3498db;

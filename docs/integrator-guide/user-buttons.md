@@ -60,7 +60,7 @@ SUBROUTINE_PATH = ./:./user_buttons:../../nc_files/subroutines
 
 Parks the gantry to a safe position:
 
-```ngc
+```gcode
 ; Park gantry to X-min+1, Y-max-1
 G90
 G0 X[#<_x_min> + 1] Y[#<_y_max> - 1]
@@ -70,7 +70,7 @@ G0 X[#<_x_min> + 1] Y[#<_y_max> - 1]
 
 Performs a single cut at a fixed distance from the current point:
 
-```ngc
+```gcode
 ; Single cut subroutine
 ; Requires: #1 = distance, #2 = feed rate
 G91
@@ -82,7 +82,7 @@ G90
 
 Turns off the laser pointer:
 
-```ngc
+```gcode
 ; Laser off subroutine
 o<laser_off> sub
 #100 = 0  ; Laser off
@@ -96,7 +96,7 @@ o<laser_off> endsub
 
 Create a new file in the `user_buttons/` directory:
 
-```ngc
+```gcode
 ; user_buttons/my_custom_action.ngc
 ; Description: My custom action
 ; Author: Your Name
@@ -142,7 +142,7 @@ For parameterized user buttons, use global variables:
 MDI_COMMAND=G10 L20 P0 X100  ; Set X position
 ```
 
-```ngc
+```gcode
 ; user_buttons/position_to_x.ngc
 o<position_to_x> sub
 G90
@@ -160,7 +160,7 @@ USER5_NAME=HOME ALL
 USER5_ACTION=halui.home-all.ngc
 ```
 
-```ngc
+```gcode
 ; user_buttons/halui.home-all.ngc
 ; This file contains HAL MDI commands
 o<halui_home_all> sub

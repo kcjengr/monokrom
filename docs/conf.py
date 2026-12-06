@@ -38,3 +38,6 @@ html_sidebars = {
 
 # -- Options for myst_parser -------------------------------------------------
 myst_heading_anchors = 3
+
+# Never scan generated build output or internal-only material.
+exclude_patterns = ["_build", "_dev"]

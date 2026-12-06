@@ -4,6 +4,9 @@ Welcome to the MonoKrom Plasma documentation. This is a custom PySide6-based Vir
 (VCP) for LinuxCNC plasma cutting machines, built on the [QtPyVCP](https://www.qtpyvcp.com/)
 framework ([source](https://github.com/kcjengr/qtpyvcp)).
 
+This documentation covers the Plasma VCP. The Mill VCP is minimal and is intentionally out of
+scope.
+
 ## What is MonoKrom Plasma?
 
 MonoKrom Plasma is a feature-rich plasma cutting interface that leverages the concepts introduced
@@ -25,8 +28,9 @@ capabilities including:
 :caption: Getting Started
 
 overview
-debian_12_bookworm/index
+quick-start
 debian_13_trixie/index
+debian_12_bookworm/index
 ```
 
 ```{toctree}
@@ -34,17 +38,6 @@ debian_13_trixie/index
 :caption: User Guide
 
 user-guide/index
-user-guide/main-tab
-user-guide/conversational
-user-guide/parameters
-user-guide/settings
-user-guide/statistics
-user-guide/probe
-user-guide/thc
-user-guide/arc-start
-user-guide/recovery
-user-guide/sheet-alignment
-user-guide/mdi
 ```
 
 ```{toctree}
@@ -52,25 +45,13 @@ user-guide/mdi
 :caption: Integrator Guide
 
 integrator-guide/index
-integrator-guide/hardware-setup
-integrator-guide/ini-config
-integrator-guide/hal-connections
-integrator-guide/config-yml
-integrator-guide/postgui-hal
-integrator-guide/user-buttons
-integrator-guide/process-db
-integrator-guide/customization
 ```
 
 ```{toctree}
 :maxdepth: 2
 :caption: Reference
 
-reference/hal-pin-map
-reference/persistent-settings
-reference/gcode-syntax
-reference/state-machine
-reference/quickshape-reference
+reference/index
 ```
 
 ```{toctree}

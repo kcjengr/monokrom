@@ -8,7 +8,7 @@ the VCP-specific layer is transformed.
 
 - A working qtplasmac configuration (from StepConf/PnCconf)
 - MonoKrom Plasma installed (`pip install -e .`)
-- PySide6 and the forked qtpyvcp (`plasma_db` branch) installed
+- PySide6 and the forked qtpyvcp (`pyside6` branch; `main` is legacy Debian 12/PyQt5) installed
 
 ## Quick Start
 

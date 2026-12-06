@@ -1,392 +1,310 @@
 # Developer Guide
 
-This guide covers the MonoKorn Plasma architecture, development workflow, and conventions
-for developers who want to extend or modify the VCP.
+This guide covers the MonoKrom Plasma architecture, generated assets, configuration, and the
+development/test workflow. It describes the **`pyside6` branch**, which targets Debian 13
+(Trixie) and PySide6. The Debian 12 / `main` / PyQt5 branch is legacy.
 
-## Architecture Overview
+## Prerequisites
 
-MonoKorn Plasma follows a service-oriented architecture built on [QtPyVCP](https://www.qtpyvcp.com/):
-
-```
-+--------------------------------------------------+
-|                   Main Window                     |
-+--------------------------------------------------+
-|  Tab Widget (Main | Preview | Parameters | ...)   |
-+--------------------------------------------------+
-|              Service Layer (DI)                   |
-|  +----------+ +-----------+ +----------------+   |
-|  | HALBridge | | Process   | | ShapeGenerator |   |
-|  |           | | Filter    | | Service        |   |
-|  +----------+ +-----------+ +----------------+   |
-|  +----------+ +-----------+ +----------------+   |
-|  | Consumable| | Cut       | | SheetAlign     |   |
-|  | Change    | | Recovery  | | Service        |   |
-|  +----------+ +-----------+ +----------------+   |
-|  +----------+ +-----------+                      |
-|  | FileOps  | | MdiPanel  |                      |
-|  | Service  | | Service   |                      |
-|  +----------+ +-----------+                      |
-+--------------------------------------------------+
-|              QtPyVCP Framework                    |
-+--------------------------------------------------+
-|              LinuxCNC / HAL                       |
-+--------------------------------------------------+
-```
-
-## Service Layer
-
-All application logic is encapsulated in services. Each service is a Python class that
-handles a specific workflow. Services are instantiated by the main window using dependency
-injection.
-
-### HALBridge
-
-The HALBridge service abstracts HAL/LinuxCNC communication. It provides:
-
-- Lazy factory pattern for HAL pin connections
-- Type-safe pin access (bit, float, s32)
-- Signal/slot connections for pin value changes
-- Configuration from YAML files
-
-```python
-# Example: Getting a HAL pin through HALBridge
-from monokrom.plasma.services.hal_bridge import HALBridge
-
-bridge = HALBridge()
-arc_ok = bridge.get_pin("plasmac.arc-ok", "bit")
-arc_ok.value_changed.connect(self.on_arc_ok_changed)
-```
-
-### ProcessFilterService
-
-Manages the SQLite-backed process filter database. Provides:
-
-- CRUD operations for cut processes
-- Multi-field filtering (gas, machine, material, thickness, consumable)
-- Signal/slot for filter changes and selections
-
-```python
-from monokrom.plasma.services.process_filter import ProcessFilterService
-
-service = ProcessFilterService()
-# Get all cuts matching filters
-cuts = service.get_cuts(gas="Air", material="Mild Steel", thickness="3mm")
-# Add a new cut
-service.add_cut(gas="Air", material="Mild Steel", thickness="3mm",
-                pierce_height=6.0, cut_height=3.5, cut_feed_rate=1200)
-```
-
-### ShapeGeneratorService
-
-Generates G-code for Quickshape primitives. Provides:
-
-- 14 built-in shape generators
-- Kerf compensation
-- Smart hole detection
-- Lead-in generation
-- Plasma start/stop sequences
-
-```python
-from monokrom.plasma.services.shape_generator import ShapeGeneratorService
-
-service = ShapeGeneratorService()
-# Generate a circle
-gcode = service.generate_circle(diameter=100.0, material="Mild Steel 3mm")
-# Save to file
-service.save_gcode(gcode, "/home/user/linuxcnc/nc_files/circle.ngc")
-```
-
-### ConsumableChangeService
-
-Manages X/Y offsets for consumable change. Provides:
-
-- State machine for consumable change workflow
-- Offset application and removal
-- HAL pin integration
-
-### CutRecoveryService
-
-Manages cut recovery after interruptions. Provides:
-
-- 8-directional jog pad control
-- Kerf-width incremental moves
-- Speed slider integration
-
-### SheetAlignmentService
-
-Manages sheet alignment via two-point rotation. Provides:
-
-- Two-point coordinate system rotation
-- Laser offset compensation
-- G10 L2 P0 R command generation
-
-### FileOpsService
-
-Manages G-code file operations. Provides:
-
-- Load, save, reload G-code files
-- File browser integration
-- Program validation
-
-### MdiPanelService
-
-Provides MDI entry assistance. Provides:
-
-- G-code word parameter lookup
-- Suggestion buttons for common parameters
-
-## Development Workflow
-
-### Setting Up the Development Environment
+- Python 3.10 or newer
+- PySide6
+- LinuxCNC 2.9.8 or newer for runtime testing
+- The `pyside6` branch of the QtPyVCP fork
+- `qtsass` if you need to rebuild the stylesheet
 
 ```bash
-# Clone the repository
-git clone https://github.com/kcjengr/monokrom
-
-cd monokrom
-# Install in editable mode
+git clone https://github.com/kcjengr/qtpyvcp
+cd qtpyvcp
+git checkout pyside6
 python3 -m pip install -e .
-
-# Install dev dependencies (if any)
-python3 -m pip install -r requirements-dev.txt  # if exists
 ```
 
-### Running the VCP in Development Mode
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `src/monokrom/plasma/mainwindow.py` | `MainWindow(VCPMainWindow)`, service wiring, signal/HAL setup |
+| `src/monokrom/plasma/mainwindow.ui` | Qt Designer layout loaded by QtPyVCP at runtime |
+| `src/monokrom/plasma/hal_bridge.py` | `HALBridge` wrapper for HAL/LinuxCNC/MDI access |
+| `src/monokrom/plasma/process_filter.py` | `ProcessFilterService` for cut filtering and process CRUD |
+| `src/monokrom/plasma/shape_generator.py` | `ShapeGeneratorService` for Quickshape G-code |
+| `src/monokrom/plasma/quickshapes.py` | Low-level G-code generators for the 14 shapes |
+| `src/monokrom/plasma/consumable_change.py` | `ConsumableChangeService` offset workflow |
+| `src/monokrom/plasma/cut_recovery.py` | `CutRecoveryService` post-stop jog/offset workflow |
+| `src/monokrom/plasma/sheet_alignment.py` | `SheetAlignmentService` two-point alignment |
+| `src/monokrom/plasma/file_ops.py` | `FileOpsService` for load/save/reload |
+| `src/monokrom/plasma/mdi_panel.py` | `MdiPanelService` for MDI entry assistance |
+| `src/monokrom/plasma/setup.py` | qtplasmac-to-MonoKrom migration tool used by `monokrom_plasma setup` |
+| `src/monokrom/common/` | Shared widgets, icons, fonts, SASS, and `monokrom.qss` |
+| `src/monokrom/mill/` | Minimal Mill VCP; not documented and not the active target |
+| `tests/plasma/` | Pytest suite with mocked HAL/LinuxCNC dependencies |
+| `linuxcnc/configs/sim.monokrom/` | Simulation configuration and HAL files |
+| `docs/` | Sphinx/MyST documentation source |
+
+There is **no `services/` package**. Each service is a module directly under
+`src/monokrom/plasma/`.
+
+## Runtime flow
+
+The entry point is `monokrom.plasma:main`, which calls `monokrom.main("plasma", opts)`.
+QtPyVCP then loads `plasma/config.yml`, instantiates the configured `MainWindow` provider, and
+loads `mainwindow.ui`.
+
+`MainWindow` initialization is split into four steps:
+
+```python
+def __init__(self, *args, **kwargs):
+    super(MainWindow, self).__init__(*args, **kwargs)
+    self._init_services()
+    self._setup_ui_defaults()
+    self._connect_signals()
+    self._create_hal_pins()
+```
+
+- `_init_services()` creates `HALBridge`, `ConsumableChangeService`,
+  `SheetAlignmentService`, `CutRecoveryService`, `ShapeGeneratorService`, `FileOpsService`, and
+  `ProcessFilterService`, and loads the `plasmaprocesses` plugin.
+- `_setup_ui_defaults()` applies initial widget state, VTK/backplot defaults, jog defaults, user
+  buttons, and locked process filters.
+- `_connect_signals()` connects UI signals, including the MDI panel service creation.
+- `_create_hal_pins()` adds the VCP's own HAL pins/listeners through `qtpyvcp.hal`.
+
+## Service layer
+
+Services are plain Python classes. Dependencies are passed explicitly so the tests can inject
+mocks and run without LinuxCNC or HAL.
+
+### `HALBridge`
+
+Wraps HAL/LinuxCNC/MDI access. Construction is intentionally simple:
+
+```python
+bridge = HALBridge(cnchal=None, issue_mdi_fn=None, cmd=None)
+```
+
+If the optional dependencies are omitted, the methods fall back to the real LinuxCNC/HAL
+modules at call time.
+
+Key methods:
+
+- `get_value(pin_name)` / `set_p(pin_name, value)`
+- `send_mdi(gcode)` / `wait_complete()`
+- `check_error()`
+- `set_offset(axis, value)` / `get_eoffset(axis)` / `set_offsets(x=0, y=0)`
+
+### `ProcessFilterService`
+
+Constructed with the main window. It reads data from the QtPyVCP `plasmaprocesses` plugin and
+updates the filter/parameter widgets.
+
+Key methods: `load_ui_filter_data()`, `get_filter_query()`, `get_current_cut()`,
+`param_update_from_filters()`, `filter_sub_list_select()`, `add_new_cut_process()`,
+`update_cut()`.
+
+### `ShapeGeneratorService`
+
+Constructed with the main window. `generate(shape_index)` routes indices 0–13 to per-shape
+methods, which read widget values, call the corresponding function in `quickshapes.py`, and
+return `(lines, error_message)`.
+
+The shared parameters come from `_common_params()`. Note that Quickshape generation passes
+`gp=0`, `jh=0`, and `jd=0` to `magic_material()`, so puddle jump is not emitted by the shapes.
+
+### `ConsumableChangeService`
+
+Constructed with `HALBridge`. `handle_button()` implements the feed-hold/cycle-start/stop-abort
+enablement flow; `toggle_on()` applies the configured X/Y offsets and sets
+`plasmac.consumable-change`; `toggle_off()` resets the offsets.
+
+### `CutRecoveryService`
+
+Constructed with `HALBridge`. `handle_button()` enters/exits recovery mode, `set_direction()`
+updates `plasmac.paused-motion-speed`, and `move()` applies the incremental recovery move.
+
+### `SheetAlignmentService`
+
+Constructed with `HALBridge`. `handle_toggle()` drives the LASER / REF ON EDGE / WCS 0,0 POINT /
+SHEET ALIGNMENT button state, `set_point_1()` and `set_point_2()` record the raw machine
+positions, and `align()` sends the five-command `G10`/`G0` sequence. `get_current_points()` and
+`reset()` are used by the UI.
+
+### `FileOpsService`
+
+Constructed with the main window. Supports `open_latest()`, `save_file()`, and `reload_file()`.
+The actual program-load function is imported lazily so the module can be tested without a
+running QtPyVCP application.
+
+### `MdiPanelService`
+
+Constructed with the main window in `_connect_signals()`. Provides `append_char()`,
+`clear_params()`, `lookup_params()`, `backspace()`, and `add_space()` for the MDI panel.
+
+## UI and generated assets
+
+The repository commits `.ui` and `.qrc` source files, but not the generated `*_ui.py` or
+`*_rc.py` files.
+
+- QtPyVCP loads `mainwindow.ui` at runtime.
+- `mainwindow.py` imports `monokrom_rc` and `common_rc`; these resource modules **must exist**
+  before the VCP can launch from a fresh clone.
+- `*_ui.py` files are generated for Designer/tooling, but they are not the runtime source of
+  truth. Do not edit the generated files.
+
+Generate the resources from the repo root:
 
 ```bash
-# Run with live QSS reload
-monokrom_plasma --ini <config> --develop
-
-# Run with specific config
-monokrom_plasma --ini ~/linuxcnc/configs/sim.monokrom/plasmac/plasmac_sim.ini
+pyside6-rcc src/monokrom/common.qrc -o src/monokrom/common_rc.py
+pyside6-rcc src/monokrom/plasma/monokrom.qrc -o src/monokrom/plasma/monokrom_rc.py
 ```
 
-### Code Style
-
-MonoKorn Plasma does not currently have a linter or formatter configured. However, the
-existing code follows these conventions:
-
-- **Indentation:** 4 spaces (no tabs)
-- **Line length:** 100 characters maximum
-- **Naming:**
-  - Classes: `PascalCase`
-  - Functions/variables: `snake_case`
-  - Constants: `UPPER_SNAKE_CASE`
-  - Private members: `_leading_underscore`
-- **Imports:** Standard library first, then third-party, then local
-- **Docstrings:** Google-style docstrings for public APIs
-
-### Adding a New Service
-
-1. Create a new service class in `src/monokrom/plasma/services/`:
-
-```python
-# src/monokrom/plasma/services/my_service.py
-from PyQt6.QtCore import QObject, pyqtSignal
-
-class MyService(QObject):
-    """Description of the service."""
-
-    value_changed = pyqtSignal(object)
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._value = None
-
-    def get_value(self):
-        """Get the current value."""
-        return self._value
-
-    def set_value(self, value):
-        """Set the value and emit change signal."""
-        self._value = value
-        self.value_changed.emit(value)
-```
-
-2. Instantiate the service in the main window:
-
-```python
-# src/monokrom/plasma/main_window.py
-from monokrom.plasma.services.my_service import MyService
-
-class MainWindow(...):
-    def __init__(self, ...):
-        # ...
-        self.my_service = MyService(parent=self)
-```
-
-3. Connect the service to UI widgets as needed.
-
-### Adding a New Quickshape
-
-1. Add the shape generator function in `src/monokrom/plasma/services/shape_generator.py`:
-
-```python
-def generate_my_shape(self, param1, param2, material=None):
-    """Generate G-code for my shape."""
-    # Get material parameters
-    params = self.get_material_params(material)
-
-    # Generate G-code
-    gcode = f"""; MonoKrom Quickshape - My Shape
-G0 Z{params['pierce_height']}
-...
-"""
-    return gcode
-```
-
-2. Add a button for the shape in the Quickshapes UI:
-
-```python
-# In the Quickshapes widget
-button = QPushButton("My Shape")
-button.clicked.connect(lambda: self.generate_shape('my_shape', ...))
-```
-
-3. Update the shape reference table in `docs/reference/quickshape-reference.md`.
-
-### Adding a New HAL Pin Connection
-
-1. Define the pin in the HAL file (`postgui.hal` or custom HAL file):
-
-```hal
-# Connect a custom HAL pin
-net my-custom-pin => plasmac.my-pin
-```
-
-2. Access the pin through HALBridge:
-
-```python
-my_pin = self.hal_bridge.get_pin("plasmac.my-pin", "bit")
-```
-
-3. Connect to the pin's value change signal:
-
-```python
-my_pin.value_changed.connect(self.on_my_pin_changed)
-```
-
-### Testing
-
-MonoKorn Plasma does not currently have a test framework configured. To test changes:
-
-1. Run the VCP with the simulation config:
-   ```bash
-   monokrom_plasma --ini ~/linuxcnc/configs/sim.monokrom/plasmac/plasmac_sim.ini
-   ```
-
-2. Verify the changes in the VCP interface.
-
-3. Test with real hardware if available.
-
-## Debugging
-
-### Enabling Debug Output
-
-Set the environment variable `MONOKROM_DEBUG=1` to enable debug logging:
+Generate a UI module when tooling needs it:
 
 ```bash
-MONOKROM_DEBUG=1 monokrom_plasma --ini <config>
+pyside6-uic src/monokrom/plasma/mainwindow.ui -o src/monokrom/plasma/mainwindow_ui.py
 ```
 
-### HAL Debugging
+The Debian package build runs `qcompile` to generate these files during packaging.
 
-Use `halcmd` to inspect HAL pins during runtime:
+## Stylesheets
+
+The running VCP uses `src/monokrom/common/monokrom.qss`, which is committed and generated from
+SASS. The source entry point is `src/monokrom/common/sass/yellow.scss`.
 
 ```bash
-# List all pins
-halcmd show
-
-# Show a specific pin
-halcmd show pin plasmac.arc-ok
-
-# Watch a pin for changes
-halcmd watch plasmac.arc-ok
+cd src/monokrom/common/sass
+qtsass ./yellow.scss -o ../monokrom.qss
 ```
 
-### Qt Debugging
+`qtsass` is a development-only tool, not a runtime dependency. Regenerate and commit
+`monokrom.qss` when the theme changes.
 
-Use Qt's built-in debugging tools:
-
-```bash
-# Enable Qt debug output
-QT_DEBUG_PLUGINS=1 monokrom_plasma --ini <config>
-```
-
-## Extending the UI
-
-### Adding a New Tab
-
-1. Create a new widget class:
-
-```python
-# src/monokrom/plasma/widgets/my_tab.py
-from PyQt6.QtWidgets import QWidget, QVBoxLayout
-
-class MyTab(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        layout = QVBoxLayout(self)
-        # Add widgets to layout
-```
-
-2. Add the tab to the main window:
-
-```python
-# In main_window.py
-from monokrom.plasma.widgets.my_tab import MyTab
-
-self.my_tab = MyTab(parent=self)
-self.tab_widget.addTab(self.my_tab, "My Tab")
-```
-
-### Adding a New Widget
-
-Create a new widget class in `src/monokrom/plasma/widgets/` or `src/monokrom/common/widgets/`:
-
-```python
-# src/monokrom/plasma/widgets/my_widget.py
-from PyQt6.QtWidgets import QWidget, QLabel
-
-class MyWidget(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.label = QLabel("My Widget", self)
-```
+`src/monokrom/plasma/plasma.qss` exists but is not referenced by `plasma/config.yml`.
+Do not confuse it with `mill/plasma.qss`, which does not exist.
 
 ## Configuration
 
-### YAML Configuration
+MonoKrom uses QtPyVCP YAML configuration with Jinja2 templating. The base config is
+`src/monokrom/plasma/config.yml`; a machine can supply a `custom_config.yml` that overrides
+selected sections.
 
-MonoKorn Plasma uses YAML with Jinja2 templating for configuration. See the
-[Integrator Guide - config.yml](integrator-guide/config-yml.md) for details.
+- `{{ file.dir }}` resolves paths relative to the config file.
+- The default menubar include is **commented out** in the Plasma config.
+- The SQLite process database is configured under `data_plugins.plasmaprocesses`.
+- `settings:` entries with `persistent: true` are stored by QtPyVCP's persistent data manager
+  (pickle by default).
 
-### Persistent Settings
+### Migration tool
 
-Settings are stored in a pickle file and managed by QtPyVCP's persistent settings system.
-See the [Persistent Settings](reference/persistent-settings.md) reference for the full
-list of settings.
+`monokrom_plasma setup` converts a qtplasmac configuration generated by StepConf/PnCconf into a
+MonoKrom configuration. It preserves the hardware layer (HAL, INI axis/joint settings) and
+transforms the VCP layer.
+
+```bash
+# Non-interactive
+monokrom_plasma setup --from-config ~/linuxcnc/configs/my_qtplasmac_config
+
+# Interactive wizard
+monokrom_plasma setup --wizard --from-config ~/linuxcnc/configs/my_qtplasmac_config
+```
+
+The implementation is in `src/monokrom/plasma/setup.py` (`PrefsParser`, `SettingsMapper`,
+`IniTransformer`, `ConfigGenerator`, `Wizard`). See the
+[Config Migration](integrator-guide/config-migration.md) guide for the output layout.
+
+## Tests
+
+The test suite uses pytest and mocks the LinuxCNC/HAL dependencies, so a running machine is not
+required.
+
+```bash
+python3 -m pytest -q
+```
+
+The current suite has 356 tests, including coverage for the services, Quickshape generators,
+setup/migration classes, and HAL bridge. `tests/plasma/test_setup.py` uses fixtures from
+`Supporting-Collateral/hw-configs/`; those directories must remain in place.
+
+There is no test CI workflow and no enforced lint/format configuration. A local `.mypy.ini`
+exists but is gitignored.
+
+## Debugging
+
+Use QtPyVCP's built-in options:
+
+```bash
+monokrom_plasma --ini <config> --log-level=DEBUG --log-file=/tmp/monokrom.log
+```
+
+`--develop` enables live QSS reload while the VCP is running.
+
+For HAL inspection, use `halcmd` against a running LinuxCNC instance:
+
+```text
+halcmd show pin plasmac.state-out
+halcmd show pin axis.x.eoffset
+```
+
+Do not use `MONOKROM_DEBUG`; no code reads it.
+
+## Adding a service
+
+1. Create `src/monokrom/plasma/my_service.py`.
+2. Give the class explicit constructor dependencies and keep QtPyVCP imports lazy where tests
+   need to import the module without a running application.
+3. Instantiate it in `MainWindow._init_services()` if it is needed at startup, or in
+   `_connect_signals()` if it is tied to a UI group (as `MdiPanelService` is).
+4. Add tests under `tests/plasma/` with mocks for `HALBridge`/QtPyVCP.
+5. Document it in this guide.
+
+Example shape:
+
+```python
+class MyService:
+    """Short description of the service."""
+
+    def __init__(self, hal):
+        self.hal = hal
+
+    def do_work(self, value):
+        self.hal.set_p("plasmac.my-pin", str(value))
+```
+
+## Adding a Quickshape
+
+1. Add the G-code generator function to `src/monokrom/plasma/quickshapes.py`.
+2. Add a `_my_shape()` method to `ShapeGeneratorService` and map its index in
+   `generate()`.
+3. Add the corresponding UI widgets/button in `src/monokrom/plasma/mainwindow.ui` and wire the
+   button in `MainWindow`.
+4. Add tests in `tests/plasma/test_quickshapes_shapes.py` and
+   `tests/plasma/test_shape_generator.py`.
+5. Update `docs/reference/quickshape-reference.md`.
+
+## Adding a widget or tab
+
+- Plasma-specific widgets live in `src/monokrom/plasma/widgets/`; shared widgets live in
+  `src/monokrom/common/widgets/`.
+- Use `qtpy` imports for compatibility, or `PySide6` when the feature is Qt 6-specific.
+- Add new tabs to `mainwindow.ui`, not to a separate toctree page.
+- Regenerate any `.ui`/`.qrc` outputs needed by your tooling.
 
 ## Contributing
 
-Contributions are welcome! To contribute:
+1. Branch from `pyside6` (not `main`, which is legacy).
+2. Keep changes consistent with the existing style.
+3. Run `python3 -m pytest -q`.
+4. Keep the Sphinx build warning-free:
 
-1. Fork the repository on GitHub.
-2. Create a feature branch from `main`.
-3. Make your changes.
-4. Submit a pull request.
+   ```bash
+   cd docs && make html SPHINXOPTS="-W --keep-going"
+   ```
 
-### Pull Request Checklist
-
-- [ ] Code follows the existing style conventions.
-- [ ] Changes are documented (docstrings, comments).
-- [ ] Documentation is updated (if applicable).
-- [ ] Changes are tested with the simulation config.
-- [ ] Changelog is updated (if applicable).
+5. Update the relevant docs and `docs/changelog.md`.
 
 ## See Also
 
-- [Overview](overview.md) — Architecture and feature overview
-- [Integrator Guide](integrator-guide/index.md) — Hardware setup and configuration
-- [Quickshape Reference](reference/quickshape-reference) — Quickshape primitives
-- [G-Code Syntax](reference/gcode-syntax) — G-code reference
+- [Overview](overview.md) — architecture and feature comparison
+- [Integrator Guide](integrator-guide/index.md) — hardware setup and configuration
+- [Quickshape Reference](reference/quickshape-reference.md)
+- [G-Code Syntax](reference/gcode-syntax.md)
+- [Config Migration](integrator-guide/config-migration.md)

@@ -83,7 +83,7 @@ SELECT MAX(tool_number) FROM cuts;
 
 A seed CSV file (`master-seed-source.csv`) is provided in the config directory. The format:
 
-```csv
+```text
 gas,machine,material,thickness,consumable,pierce_height,pierce_delay,cut_height,cut_feed_rate,cut_volts,cut_amperage,kerf,tool_number
 Air,A120,Mild Steel,3,Standard,5.0,1.0,3.0,1500,28.5,120,1.2,1
 Air,A120,Mild Steel,6,Standard,6.0,1.5,4.0,1000,30.0,150,1.5,2

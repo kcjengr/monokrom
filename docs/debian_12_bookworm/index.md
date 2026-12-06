@@ -1,4 +1,10 @@
-# Debian 12 (Bookworm)
+# Debian 12 (Bookworm) — Legacy
+
+```{warning}
+Debian 12 / `main` / PyQt5 is a **legacy** path, retained for existing installations. New
+installations should use [Debian 13 (Trixie)](../debian_13_trixie/index.md) with the `pyside6`
+branch.
+```
 
 MonoKrom Plasma on Debian 12 (Bookworm) uses **PyQt5** and the `main` branch of the repository.
 

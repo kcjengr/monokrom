@@ -68,7 +68,7 @@ MonoKrom Plasma requires a running LinuxCNC instance. If the VCP fails to initia
    linuxcnc ~/linuxcnc/configs/sim.monokrom/plasmac/plasmac_sim.ini
    ```
 
-2. **Check HAL socket connectivity** — The VCP connects via HAL sockets. Verify the
+2. **Check the LinuxCNC connection** — The VCP uses the LinuxCNC Python API and HAL. Verify the
    LinuxCNC instance is using the same config.
 
 3. **Check for port conflicts** — Only one instance of the VCP can connect to a given
@@ -103,7 +103,7 @@ Mechanical relays, switches, or external interference can cause inconsistent beh
 
 In `custom.hal`, add debounce components:
 
-```hal
+```text
 loadrt dbounce names=db_float,db_ohmic,db_breakaway,db_arcok
 addf db_float servo-thread
 addf db_ohmic servo-thread
@@ -171,13 +171,13 @@ probed height result.
 
 ### Inconsistent Probe Results
 
-1. **Run Probe Test** — Follow the calibration procedure in [Probe](probe.md).
+1. **Run Probe Test** — Follow the calibration procedure in [Probe](user-guide/probe.md).
 2. **Check float travel** — Incorrect float travel causes height offset errors.
 3. **Check debounce** — Too little debounce causes false triggers; too much causes delayed
    triggers.
 4. **Check low-pass filter** — Arc voltage noise may interfere with ohmic probing. Enable
    low-pass filter if needed:
-   ```hal
+   ```text
    setp plasmac.lowpass-frequency 100  # 100 Hz cutoff
    ```
 

@@ -3,8 +3,6 @@
 The Statistics tab (on the right column, below the SUB-LIST) displays cut session metrics
 and arc status indicators.
 
-![Statistics Screenshot](../_static/screenshots/statistics.png)
-
 ## Cut Length
 
 Displays the total length of material cut during the current session. This value accumulates

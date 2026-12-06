@@ -1,6 +1,6 @@
 # MonoKrom Virtual Control Panel
 
-Monochrome-style VCPs (Virtual Control Panels) for LinuxCNC-controlled lathes, mills, and plasma cutters.
+Monochrome-style VCPs (Virtual Control Panels) for LinuxCNC-controlled mills and plasma cutters.
 
 ## Projects
 
@@ -28,32 +28,31 @@ A feature-rich plasma cutting interface built on [QtPyVCP](https://www.qtpyvcp.c
 
 ![Plasma Main Tab](docs/images/plasma/main.png)
 ![Plasma Parameters](docs/images/plasma/cut_material.png)
-![Plasma Parameters Config](docs/images/plasma/cut_material_config.png)
 
 ## Installation
 
 ### Prerequisites
 
-- Linux (Debian 12/Bookworm recommended)
-- Python 3.7+
+- Linux (Debian 13/Trixie recommended for the `pyside6` branch; Debian 12/Bookworm is legacy)
+- Python 3.10+
 - PySide6
-- LinuxCNC (master branch, v2.10+)
+- LinuxCNC 2.9.8 or newer (verify against the LinuxCNC version for your branch)
 
 ### Step 1: Install QtPyVCP
 
 MonoKrom Plasma requires a forked branch of qtpyvcp that adds the SQLite-backed plasma
 processes plugin. Choose the branch that matches your Debian version:
 
-| Debian Version       | Branch    |
-| -------------------- | --------- |
-| Debian 12 (Bookworm) | `main`    |
-| Debian 13 (Trixie)   | `pyside6` |
+| Debian Version       | Branch    | Status  |
+| -------------------- | --------- | ------- |
+| Debian 12 (Bookworm) | `main`    | Legacy  |
+| Debian 13 (Trixie)   | `pyside6` | Current |
 
 ```bash
 git clone https://github.com/kcjengr/qtpyvcp
 cd qtpyvcp
-git checkout main    # Debian 12
-# git checkout pyside6  # Debian 13
+git checkout pyside6  # Debian 13 (current)
+# git checkout main   # Debian 12 (legacy)
 python3 -m pip install -e .
 ```
 
@@ -62,8 +61,8 @@ install SQLAlchemy:
 
 ```bash
 cd <your-qtpyvcp-directory>
-git checkout main    # Debian 12
-# git checkout pyside6  # Debian 13
+git checkout pyside6  # Debian 13 (current)
+# git checkout main   # Debian 12 (legacy)
 python3 -m pip install sqlalchemy
 ```
 
@@ -71,26 +70,53 @@ python3 -m pip install sqlalchemy
 
 ```bash
 cd <directory where you want the repo>
-git clone https://github.com/joco-nz/monokrom-vcp
-cd monokrom-vcp
+git clone https://github.com/kcjengr/monokrom
+cd monokrom
 python3 -m pip install -e .
 ```
+
+The compiled Qt resources are not committed. Generate them once before the first launch:
+
+```bash
+pyside6-rcc src/monokrom/common.qrc -o src/monokrom/common_rc.py
+pyside6-rcc src/monokrom/plasma/monokrom.qrc -o src/monokrom/plasma/monokrom_rc.py
+```
+
+`_ui.py` files are generated for Designer/tooling; the runtime loads the `.ui` files directly.
+Regenerate the relevant `_ui.py` after editing a `.ui` file if your tooling needs it.
 
 This creates an editable install. To update to the latest development version:
 
 ```bash
-cd monokrom-vcp
+cd monokrom
 git pull
 python3 -m pip install -e .
+# Re-run the pyside6-rcc commands above if any .qrc file changed.
 ```
 
 ### Step 3: Install Simulation Config
 
+For a source install:
+
 ```bash
-monokrom --install-sim
+monokrom_plasma --install-sim
 ```
 
 This copies the simulation configuration files to `~/linuxcnc/configs/sim.monokrom/`.
+
+For an APT install, the package post-install script already copies the simulation configs to
+`~/linuxcnc`; skip this step unless you are running from a source checkout.
+
+### Migrating an Existing qtplasmac Configuration
+
+The `setup` subcommand can convert a working qtplasmac configuration:
+
+```bash
+monokrom_plasma setup --wizard --from-config ~/linuxcnc/configs/my_qtplasmac_config
+```
+
+See the [Config Migration](docs/integrator-guide/config-migration.md) guide for the
+non-interactive options and output layout.
 
 ### Step 4: Start LinuxCNC Simulator
 
@@ -113,12 +139,13 @@ Full documentation is available in the `docs/` directory, built with Sphinx:
 ### Building Documentation Locally
 
 ```bash
+python3 -m pip install sphinx myst-parser sphinx-rtd-theme linkify-it-py
 cd docs
-pip install -e .[docs]  # or: pip install sphinx myst-parser sphinx-rtd-theme
 make html
 ```
 
-Open `docs/_build/html/index.html` in a browser.
+Open `docs/_build/html/index.html` in a browser. For a CI-style build that treats warnings as
+errors, run `make html SPHINXOPTS="-W --keep-going"`.
 
 ## Final Adjustments
 
@@ -148,4 +175,4 @@ plasma cutting functionality including THC, probing, arc start, and cut manageme
 - [LinuxCNC](https://linuxcnc.org)
 - [QtPyVCP](https://www.qtpyvcp.com)
 - [QTPlasmaC](https://linuxcnc.org/docs/html/customizing/qtplasmac.html)
-- [MonoKrom GitHub](https://github.com/joco-nz/monokrom-vcp)
+- [MonoKrom GitHub](https://github.com/kcjengr/monokrom)
