@@ -17,6 +17,16 @@
 | `mainwindow.py` | Grew from 798 to 801 lines |
 | `__init__.py` | New commented-out `pydevd.settrace()` line at line 11 (not in original review) |
 
+### Follow-up branch `fix/sheet-alignment-safety` (2026-12-07)
+
+- `SheetAlignmentService` now rejects commands that QtPyVCP could not queue, checks each
+  command once, and applies the same validation when capturing reference points.
+- `HALBridge.wait_complete()` now waits on QtPyVCP's own command channel; `MainWindow`
+  injects that channel into the bridge.
+- `HALBridge` uses explicit `is not None` dependency checks so falsy test doubles are not
+  silently ignored.
+- The alignment dialog distinguishes missing reference points from a command failure.
+
 ## Overall Impression
 
 **"A functional monolith with surprisingly clean service layers buried under an 801-line god object."**
