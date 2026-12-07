@@ -217,7 +217,7 @@ class TestCutRecoveryMove:
         hal.pins['plasmac.y-offset'] = 0
         hal.pins['plasmac.offset-scale'] = 1.0
         hal.pins['qtpyvcp.laser.out'] = 0
-        hal.pins['qtpyvcp.param-kirfwidth.out'] = 10
+        hal.pins['qtpyvcp.param-kerfwidth.out'] = 10
         service = CutRecoveryService(hal)
         service.cut_recovery_status = True
         service.o_scale = 1.0
@@ -241,7 +241,7 @@ class TestCutRecoveryMove:
         hal.pins['plasmac.y-offset'] = 0
         hal.pins['plasmac.offset-scale'] = 1.0
         hal.pins['qtpyvcp.laser.out'] = 0
-        hal.pins['qtpyvcp.param-kirfwidth.out'] = 0.3
+        hal.pins['qtpyvcp.param-kerfwidth.out'] = 0.3
         service = CutRecoveryService(hal)
         service.cut_recovery_status = True
         service.o_scale = 1.0
@@ -265,7 +265,7 @@ class TestCutRecoveryMove:
         hal.pins['plasmac.y-offset'] = 0
         hal.pins['plasmac.offset-scale'] = 1.0
         hal.pins['qtpyvcp.laser.out'] = 0
-        hal.pins['qtpyvcp.param-kirfwidth.out'] = 10
+        hal.pins['qtpyvcp.param-kerfwidth.out'] = 10
         service = CutRecoveryService(hal)
         service.cut_recovery_status = True
         service.o_scale = 1.0
@@ -287,7 +287,7 @@ class TestCutRecoveryMove:
         hal.pins['plasmac.y-offset'] = 0
         hal.pins['plasmac.offset-scale'] = 1.0
         hal.pins['qtpyvcp.laser.out'] = 100
-        hal.pins['qtpyvcp.param-kirfwidth.out'] = 5
+        hal.pins['qtpyvcp.param-kerfwidth.out'] = 5
         service = CutRecoveryService(hal)
         service.cut_recovery_status = True
         service.o_scale = 1.0
@@ -311,7 +311,7 @@ class TestCutRecoveryMove:
         hal.pins['plasmac.y-offset'] = 0
         hal.pins['plasmac.offset-scale'] = 1.0
         hal.pins['qtpyvcp.laser.out'] = 0
-        hal.pins['qtpyvcp.param-kirfwidth.out'] = 10
+        hal.pins['qtpyvcp.param-kerfwidth.out'] = 10
         service = CutRecoveryService(hal)
         service.cut_recovery_status = True
         service.o_scale = 1.0
@@ -378,7 +378,7 @@ class TestCutRecoveryMoveWithStringPins:
         hal.pins['plasmac.y-offset'] = '0'
         hal.pins['plasmac.offset-scale'] = '1.0'
         hal.pins['qtpyvcp.laser.out'] = 0
-        hal.pins['qtpyvcp.param-kirfwidth.out'] = '10'
+        hal.pins['qtpyvcp.param-kerfwidth.out'] = '10'
         service = CutRecoveryService(hal)
         service.cut_recovery_status = True
         service.o_scale = 1.0
@@ -401,7 +401,7 @@ class TestCutRecoveryMoveWithStringPins:
         hal.pins['plasmac.y-offset'] = 0.0
         hal.pins['plasmac.offset-scale'] = 1.0
         hal.pins['qtpyvcp.laser.out'] = 0
-        hal.pins['qtpyvcp.param-kirfwidth.out'] = 5.25
+        hal.pins['qtpyvcp.param-kerfwidth.out'] = 5.25
         service = CutRecoveryService(hal)
         service.cut_recovery_status = True
         service.o_scale = 1.0
@@ -425,7 +425,7 @@ class TestCutRecoveryMoveWithStringPins:
         hal.pins['plasmac.y-offset'] = '0'
         hal.pins['plasmac.offset-scale'] = '1.0'
         hal.pins['qtpyvcp.laser.out'] = 1
-        hal.pins['qtpyvcp.param-kirfwidth.out'] = 5
+        hal.pins['qtpyvcp.param-kerfwidth.out'] = 5
         service = CutRecoveryService(hal)
         service.cut_recovery_status = True
         service.o_scale = 1.0

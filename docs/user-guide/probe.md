@@ -110,7 +110,6 @@ When using probe height only (no slat height + material thickness):
 
 Probe height is measured from the Z axis MIN_LIMIT upward.
 
-
 ### Slat Height + Material Thickness
 
 When using slat height and material thickness:
@@ -123,6 +122,7 @@ In this mode, the slat height is set in the INI file:
 [PLASMAC]
 SLAT_TOP = -65.0
 ```
+
 > **Image source:** These diagrams are sourced from the opensource [QtPlasmac documentation](https://linuxcnc.org/docs/devel/html/plasma/qtplasmac.html).
 
 ## Z Zero Setup

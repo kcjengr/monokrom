@@ -2,6 +2,10 @@
 
 import math
 
+from qtpyvcp.utilities import logger
+
+LOG = logger.getLogger("qtpyvcp." + __name__)
+
 
 class SheetAlignmentService:
     """Manages sheet alignment with two-point reference and angle calculation.
@@ -157,29 +161,29 @@ class SheetAlignmentService:
         if self.sheet_align_p1 is None or self.sheet_align_p2 is None:
             return False
 
-        # Reset coordinate system
-        self.hal.send_mdi('G10 L2 P0 R0')
-        self.hal.wait_complete()
-        self.hal.send_mdi('G10 L2 P0 X0 Y0')
-        self.hal.wait_complete()
-
-        # Calculate rotation angle from two points
         x_diff = self.sheet_align_p2[0] - self.sheet_align_p1[0]
         y_diff = self.sheet_align_p2[1] - self.sheet_align_p1[1]
         z_angle = self._calculate_angle(x_diff, y_diff)
 
-        # Apply laser offset compensation and rotation
-        self.hal.send_mdi(f'G10 L20 P0 X{laser_offset_x_value} Y{laser_offset_y_value}')
-        self.hal.wait_complete()
-        self.hal.send_mdi(f'G10 L2 P0 R{z_angle}')
-        self.hal.wait_complete()
-        self.hal.send_mdi('G0 X0 Y0')
-        self.hal.wait_complete()
+        commands = [
+            'G10 L2 P0 R0',
+            'G10 L2 P0 X0 Y0',
+            f'G10 L20 P0 X{laser_offset_x_value} Y{laser_offset_y_value}',
+            f'G10 L2 P0 R{z_angle}',
+            'G0 X0 Y0',
+        ]
 
-        # Reset state
+        for cmd in commands:
+            self.hal.send_mdi(cmd)
+            self.hal.wait_complete()
+            if self.hal.check_error() != 0:
+                LOG.error(f"Sheet alignment failed at '{cmd}', error code {self.hal.check_error()}")
+                self.sheet_align_p1 = None
+                self.sheet_align_p2 = None
+                return False
+
         self.sheet_align_p1 = None
         self.sheet_align_p2 = None
-
         return True
 
     @staticmethod

@@ -6,35 +6,64 @@ class HALBridge:
 
     Production code passes real dependencies. Test code passes mocks.
 
-    When no deps are injected, defaults are loaded lazily on first use so that
-    importing this module never requires a running Qt/LinuxCNC instance.
+    qtpyvcp imports are deferred to method level because importing
+    qtpyvcp.actions.machine_actions pulls in STATUS which is None when
+    LinuxCNC isn't running (breaks test collection).
     """
 
     def __init__(self, cnchal=None, issue_mdi_fn=None, cmd=None):
-        # Use explicit None checks — {} and 0 would be falsy but are valid mocks
-        self._cnchal = cnchal if cnchal is not None else _DefaultCnchal()
-        self._issue_mdi = issue_mdi_fn if issue_mdi_fn is not None else _DefaultMdi()
-        self._cmd = cmd if cmd is not None else _DefaultCmd()
+        self._cnchal = cnchal
+        self._issue_mdi = issue_mdi_fn
+        self._cmd = cmd
 
     # -- HAL pin reads/writes ------------------------------------------------
 
     def get_value(self, pin_name: str):
         """Return the current value of a HAL pin."""
-        return self._cnchal.get_value(pin_name)
+        if self._cnchal:
+            return self._cnchal.get_value(pin_name)
+        import hal
+        return hal.get_value(pin_name)
 
     def set_p(self, pin_name: str, value):
         """Set a HAL pin to *value* (string or numeric)."""
-        self._cnchal.set_p(pin_name, value)
+        if self._cnchal:
+            self._cnchal.set_p(pin_name, value)
+        else:
+            import hal
+            hal.set_p(pin_name, value)
 
     # -- MDI commands --------------------------------------------------------
 
     def send_mdi(self, gcode: str):
-        """Queue an MDI command for LinuxCNC."""
-        self._issue_mdi(gcode)
+        """Queue an MDI command for LinuxCNC.
+
+        Returns:
+            bool: True if command was queued, False if machine not ready.
+        """
+        if self._issue_mdi:
+            return self._issue_mdi(gcode)
+        from qtpyvcp.actions.machine_actions import issue_mdi
+        return issue_mdi(gcode)
 
     def wait_complete(self):
         """Block until the last LinuxCNC command finishes."""
-        self._cmd.wait_complete()
+        if self._cmd:
+            self._cmd.wait_complete()
+        else:
+            import linuxcnc
+            linuxcnc.command().wait_complete()
+
+    def check_error(self):
+        """Poll LinuxCNC status and return interpreter error code.
+
+        Returns:
+            int: 0=Ok, 1=Exit, 2=Finished, 3=Endfile, 4=File not open, 5=Error
+        """
+        from qtpyvcp.plugins import getPlugin
+        STATUS = getPlugin("status")
+        STATUS.stat.poll()
+        return STATUS.stat.interpreter_errcode
 
     # -- Convenience helpers -------------------------------------------------
 
@@ -50,53 +79,3 @@ class HALBridge:
         """Reset X/Y virtual offsets (common pattern in recovery/consumable)."""
         self.set_p('plasmac.x-offset', f'{x:.0f}')
         self.set_p('plasmac.y-offset', f'{y:.0f}')
-
-
-# -- Lazy default factories --------------------------------------------------
-
-class _DefaultCnchal:
-    """Lazily imports linuxcnc hal module on first use."""
-    def __init__(self):
-        self._module = None
-
-    def _ensure(self):
-        if self._module is None:
-            import hal
-            self._module = hal
-        return self._module
-
-    def get_value(self, pin_name: str):
-        return self._ensure().get_value(pin_name)
-
-    def set_p(self, pin_name: str, value):
-        self._ensure().set_p(pin_name, value)
-
-
-class _DefaultMdi:
-    """Lazily imports qtpyvcp issue_mdi on first use."""
-    def __init__(self):
-        self._fn = None
-
-    def _ensure(self):
-        if self._fn is None:
-            from qtpyvcp.actions.machine_actions import issue_mdi
-            self._fn = issue_mdi
-        return self._fn
-
-    def __call__(self, gcode: str):
-        self._ensure()(gcode)
-
-
-class _DefaultCmd:
-    """Lazily creates linuxcnc.command() on first use."""
-    def __init__(self):
-        self._cmd = None
-
-    def _ensure(self):
-        if self._cmd is None:
-            import linuxcnc
-            self._cmd = linuxcnc.command()
-        return self._cmd
-
-    def wait_complete(self):
-        self._ensure().wait_complete()

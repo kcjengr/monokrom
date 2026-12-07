@@ -6,7 +6,7 @@ import linuxcnc
 
 ### Supports the @Slot decorator to solve property type issues.
 from PySide6.QtCore import Slot, QTimer
-from PySide6.QtWidgets import QAbstractButton, QTableView
+from PySide6.QtWidgets import QAbstractButton, QTableView, QMessageBox
 import qtpyvcp
 from qtpyvcp.widgets.form_widgets.main_window import VCPMainWindow
 from qtpyvcp.plugins import getPlugin
@@ -785,7 +785,10 @@ class MainWindow(VCPMainWindow):
         )
 
         if not success:
-            LOG.debug("Sheet alignment attempted but not all points set.")
+            LOG.error("Sheet alignment failed — coordinate system may be partially modified.")
+            QMessageBox.critical(self, "Alignment Failed",
+                "Sheet alignment did not complete. The coordinate system may be partially modified. "
+                "Please check machine state and try again.")
 
         # Apply UI reset state
         for widget_name, state in changes.items():

@@ -56,3 +56,5 @@ poetry.lock
 docs/_build/
 
 opencode.json
+
+.mypy.ini

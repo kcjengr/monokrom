@@ -7,12 +7,16 @@ class MockHal:
     def __init__(self):
         self.mdi_commands = []
         self.wait_complete_calls = 0
+        self._errcode = 0
 
     def send_mdi(self, gcode):
         self.mdi_commands.append(gcode)
 
     def wait_complete(self):
         self.wait_complete_calls += 1
+
+    def check_error(self):
+        return self._errcode
 
 
 class MockPos:
@@ -254,6 +258,45 @@ class TestSheetAlignmentAlign:
         result = service.align(0, 0)
 
         assert result is True
+
+    def test_align_aborts_on_error(self):
+        hal = MockHal()
+        hal._errcode = 5
+        service = SheetAlignmentService(hal)
+        service.sheet_align_p1 = [0.0, 0.0]
+        service.sheet_align_p2 = [100.0, 0.0]
+
+        result = service.align(0, 0)
+
+        assert result is False
+        assert service.sheet_align_p1 is None
+        assert service.sheet_align_p2 is None
+        # Should have sent the first command before failing
+        assert 'G10 L2 P0 R0' in hal.mdi_commands
+
+    def test_align_aborts_on_motion_error(self):
+        hal = MockHal()
+        hal._errcode = 5
+        service = SheetAlignmentService(hal)
+        service.sheet_align_p1 = [0.0, 0.0]
+        service.sheet_align_p2 = [100.0, 0.0]
+
+        # Only fail on the last command (G0 X0 Y0)
+        original_check_error = hal.check_error
+        call_count = [0]
+        def failing_check():
+            call_count[0] += 1
+            if call_count[0] >= 5:  # Fail on the 5th command (G0 X0 Y0)
+                return 5
+            return 0
+        hal.check_error = failing_check
+
+        result = service.align(0, 0)
+
+        assert result is False
+        assert service.sheet_align_p1 is None
+        assert service.sheet_align_p2 is None
+        assert 'G0 X0 Y0' in hal.mdi_commands
 
 
 class TestSheetAlignmentCalculateAngle:

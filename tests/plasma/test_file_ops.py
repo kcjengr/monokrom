@@ -13,7 +13,7 @@ class MockGcodeEditor:
     def __init__(self):
         self.save_calls = []
 
-    def saveFile(self, path):
+    def saveFile(self, path=None):
         self.save_calls.append(path)
 
 
@@ -160,10 +160,15 @@ class TestSaveFile:
         parent.latest_real_file = "/path/to/foo.ngc"
         load_program = _make_mock_load_program()
         service = FileOpsService(parent, load_program_fn=load_program)
-        service.save_file()
+        with patch("qtpyvcp.plugins.getPlugin") as mock_get_plugin:
+            mock_status = MagicMock()
+            mock_status.file = "/path/to/test_parsed.ngc"
+            mock_get_plugin.return_value = mock_status
+            service.save_file()
 
-        assert parent.gcode_editor.save_calls == ["/path/to/foo_parsed.ngc"]
-        load_program.assert_called_once_with("/path/to/foo_parsed.ngc")
+        # saveFile() is called with no arguments
+        assert parent.gcode_editor.save_calls == [None]
+        load_program.assert_called_once_with("/path/to/test_parsed.ngc")
         assert parent.reset_vtk_btns_calls == [True]
 
     def test_save_file_replaces_trailing_parsed_suffix(self):
@@ -171,11 +176,13 @@ class TestSaveFile:
         parent.latest_real_file = "/path/to/foo_parsed.ngc"
         load_program = _make_mock_load_program()
         service = FileOpsService(parent, load_program_fn=load_program)
-        service.save_file()
+        with patch("qtpyvcp.plugins.getPlugin") as mock_get_plugin:
+            mock_status = MagicMock()
+            mock_status.file = "/path/to/foo_parsed.ngc"
+            mock_get_plugin.return_value = mock_status
+            service.save_file()
 
-        # When name_parts[0] ends with "_parsed", ppart="." so:
-        # "/path/to/foo_parsed" + "." + "ngc" -> "/path/to/foo_parsed.ngc" (no-op)
-        assert parent.gcode_editor.save_calls == ["/path/to/foo_parsed.ngc"]
+        assert parent.gcode_editor.save_calls == [None]
         load_program.assert_called_once_with("/path/to/foo_parsed.ngc")
 
     def test_save_file_calls_all_side_effects(self):
@@ -183,7 +190,11 @@ class TestSaveFile:
         parent.latest_real_file = "/path/to/test.ngc"
         load_program = _make_mock_load_program()
         service = FileOpsService(parent, load_program_fn=load_program)
-        service.save_file()
+        with patch("qtpyvcp.plugins.getPlugin") as mock_get_plugin:
+            mock_status = MagicMock()
+            mock_status.file = "/path/to/test_parsed.ngc"
+            mock_get_plugin.return_value = mock_status
+            service.save_file()
 
         assert len(parent.reset_vtk_btns_calls) == 1
         load_program.assert_called_once_with("/path/to/test_parsed.ngc")

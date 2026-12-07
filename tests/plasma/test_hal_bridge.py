@@ -13,12 +13,12 @@ class TestHALBridgeInit:
         assert bridge._issue_mdi is mock_mdi_fn
         assert bridge._cmd is mock_cmd
 
-    def test_init_without_deps_uses_lazy_defaults(self):
-        # Should not raise — lazy defaults defer imports until first use
+    def test_init_without_deps_allows_injection_later(self):
+        # No lazy defaults — constructor is intentionally simple
         bridge = HALBridge()
-        assert bridge._cnchal is not None
-        assert bridge._issue_mdi is not None
-        assert bridge._cmd is not None
+        assert bridge._cnchal is None
+        assert bridge._issue_mdi is None
+        assert bridge._cmd is None
 
 
 class MockCnchal:
@@ -139,3 +139,76 @@ class TestHALBridgeSetOffsets:
         bridge.set_offsets(100, 200)
         assert cnchal.pins['plasmac.x-offset'] == '100'
         assert cnchal.pins['plasmac.y-offset'] == '200'
+
+
+class TestHALBridgeCheckError:
+    def test_check_error_returns_interpreter_errcode(self):
+        mock_stat = MockStat()
+        mock_status = MockStatus(mock_stat)
+
+        with _patch_plugin("status", mock_status):
+            bridge = HALBridge()
+            result = bridge.check_error()
+            assert result == 0
+
+    def test_check_error_returns_error_code(self):
+        mock_stat = MockStat()
+        mock_stat._errcode = 5
+        mock_status = MockStatus(mock_stat)
+
+        with _patch_plugin("status", mock_status):
+            bridge = HALBridge()
+            result = bridge.check_error()
+            assert result == 5
+
+
+class TestHALBridgeSendMdiReturn:
+    def test_send_mdi_returns_true_when_queued(self):
+        bridge = HALBridge(issue_mdi_fn=lambda x: True)
+        result = bridge.send_mdi('G0 X10 Y20')
+        assert result is True
+
+    def test_send_mdi_returns_false_when_not_ready(self):
+        bridge = HALBridge(issue_mdi_fn=lambda x: False)
+        result = bridge.send_mdi('G0 X10 Y20')
+        assert result is False
+
+
+class MockStat:
+    """Mock LinuxCNC status object."""
+    def __init__(self):
+        self._errcode = 0
+
+    def poll(self):
+        pass
+
+    @property
+    def interpreter_errcode(self):
+        return self._errcode
+
+
+class MockStatus:
+    """Mock status plugin."""
+    def __init__(self, stat):
+        self.stat = stat
+
+
+class _patch_plugin:
+    """Temporarily replace a qtpyvcp plugin for testing."""
+    def __init__(self, name, mock_obj):
+        self._name = name
+        self._mock = mock_obj
+        self._original = None
+
+    def __enter__(self):
+        import qtpyvcp.plugins
+        self._original = qtpyvcp.plugins._PLUGINS.get(self._name)
+        qtpyvcp.plugins._PLUGINS[self._name] = self._mock
+        return self._mock
+
+    def __exit__(self, *args):
+        import qtpyvcp.plugins
+        if self._original is not None:
+            qtpyvcp.plugins._PLUGINS[self._name] = self._original
+        else:
+            qtpyvcp.plugins._PLUGINS.pop(self._name, None)
