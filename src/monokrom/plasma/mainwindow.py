@@ -778,6 +778,13 @@ class MainWindow(VCPMainWindow):
         self.lbl_align_data.setText(self.sheet_align_service.get_status_text())
 
     def on_sheet_align_doalign(self):
+        p1, p2 = self.sheet_align_service.get_current_points()
+        if p1 is None or p2 is None:
+            LOG.warning("Sheet alignment requested before both reference points were set.")
+            QMessageBox.warning(self, "Alignment Not Ready",
+                "Set both reference points before starting sheet alignment.")
+            return
+
         changes = self.sheet_align_service.handle_toggle("btn_sheet_doalign", False)
 
         success = self.sheet_align_service.align(
