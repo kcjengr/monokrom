@@ -2,8 +2,6 @@
 
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 from monokrom.plasma.file_ops import FileOpsService
 
 
@@ -155,7 +153,7 @@ class TestSaveFile:
         assert parent.gcode_editor.save_calls == []
         assert parent.reset_vtk_btns_calls == []
 
-    def test_save_file_inserts_parsed_suffix_before_extension(self):
+    def test_save_file_reloads_status_file(self):
         parent = MockParent()
         parent.latest_real_file = "/path/to/foo.ngc"
         load_program = _make_mock_load_program()
@@ -171,7 +169,7 @@ class TestSaveFile:
         load_program.assert_called_once_with("/path/to/test_parsed.ngc")
         assert parent.reset_vtk_btns_calls == [True]
 
-    def test_save_file_replaces_trailing_parsed_suffix(self):
+    def test_save_file_reloads_parsed_status_file(self):
         parent = MockParent()
         parent.latest_real_file = "/path/to/foo_parsed.ngc"
         load_program = _make_mock_load_program()

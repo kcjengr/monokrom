@@ -15,7 +15,7 @@
 | Widget files | Moved from `plasma/` to `plasma/widgets/` subdirectory |
 | `setup.py` | Grew from ~1088 to 1621 lines (new `IniTransformer`, `ConfigGenerator`, `Wizard` classes) |
 | `mainwindow.py` | Grew from 798 to 801 lines |
-| `__init__.py` | New dead `pydevd.settrace()` code at line 11 (not in original review) |
+| `__init__.py` | New commented-out `pydevd.settrace()` line at line 11 (not in original review) |
 
 ## Overall Impression
 

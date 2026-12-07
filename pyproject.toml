@@ -26,7 +26,6 @@ packages = [
 pytest = "^8.0"
 pytest-qt = "^4.2"
 pytest-mock = "^3.12"
-xvfbwrapper = "^0.6.2"
 
  [tool.pytest.ini_options]
  testpaths = ["tests"]
