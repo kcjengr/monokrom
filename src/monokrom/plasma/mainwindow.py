@@ -14,7 +14,7 @@ from qtpyvcp.utilities.info import Info
 from qtpyvcp.utilities.settings import getSetting
 from qtpyvcp.actions.program_actions import load as loadProgram
 from qtpyvcp.actions.machine_actions import mode as set_mode
-from qtpyvcp.actions.machine_actions import jog
+from qtpyvcp.actions.machine_actions import jog, CMD
 
 import monokrom_rc as monokrom_rc
 import common_rc as common_rc
@@ -119,7 +119,7 @@ class MainWindow(VCPMainWindow):
 
     def _init_services(self):
         # -- Service instantiation ------------------------------------------------
-        self.hal = HALBridge()
+        self.hal = HALBridge(cmd=CMD)
         self.consumable_service = ConsumableChangeService(self.hal)
         self.sheet_align_service = SheetAlignmentService(self.hal)
         self.cut_recovery_service = CutRecoveryService(self.hal)

@@ -1,6 +1,17 @@
 """Thin HAL/LinuxCNC communication bridge for dependency injection."""
 
 
+def _default_cmd():
+    """Return QtPyVCP's command channel.
+
+    Imported lazily because ``qtpyvcp.actions.machine_actions`` touches the
+    status plugin at import time, which is not available in some test/designer
+    environments.
+    """
+    from qtpyvcp.actions.machine_actions import CMD
+    return CMD
+
+
 class HALBridge:
     """Wraps all LinuxCNC/HAL/MDI communication in a single injectable class.
 
@@ -20,14 +31,14 @@ class HALBridge:
 
     def get_value(self, pin_name: str):
         """Return the current value of a HAL pin."""
-        if self._cnchal:
+        if self._cnchal is not None:
             return self._cnchal.get_value(pin_name)
         import hal
         return hal.get_value(pin_name)
 
     def set_p(self, pin_name: str, value):
         """Set a HAL pin to *value* (string or numeric)."""
-        if self._cnchal:
+        if self._cnchal is not None:
             self._cnchal.set_p(pin_name, value)
         else:
             import hal
@@ -41,18 +52,23 @@ class HALBridge:
         Returns:
             bool: True if command was queued, False if machine not ready.
         """
-        if self._issue_mdi:
+        if self._issue_mdi is not None:
             return self._issue_mdi(gcode)
         from qtpyvcp.actions.machine_actions import issue_mdi
         return issue_mdi(gcode)
 
     def wait_complete(self):
-        """Block until the last LinuxCNC command finishes."""
-        if self._cmd:
+        """Block until the last LinuxCNC command finishes.
+
+        The fallback deliberately uses QtPyVCP's command channel because
+        ``issue_mdi()`` sends commands through that same channel. Creating a
+        fresh ``linuxcnc.command()`` here would wait on a different serial
+        number and could return before the MDI command has completed.
+        """
+        if self._cmd is not None:
             self._cmd.wait_complete()
         else:
-            import linuxcnc
-            linuxcnc.command().wait_complete()
+            _default_cmd().wait_complete()
 
     def check_error(self):
         """Poll LinuxCNC status and return interpreter error code.

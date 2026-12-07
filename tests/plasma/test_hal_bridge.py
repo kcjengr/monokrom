@@ -1,5 +1,7 @@
 """Tests for hal_bridge.py — verify the bridge delegates correctly."""
 
+from unittest.mock import patch
+
 from monokrom.plasma.hal_bridge import HALBridge
 
 
@@ -44,6 +46,34 @@ class MockCmd:
         self.wait_complete_calls += 1
 
 
+class FalsyMockCnchal(MockCnchal):
+    """Valid dependency that must not be ignored just because it is falsy."""
+
+    def __bool__(self):
+        return False
+
+
+class FalsyMockCmd(MockCmd):
+    """Valid command dependency that must not be ignored."""
+
+    def __bool__(self):
+        return False
+
+
+class FalsyMdi:
+    """Valid callable dependency that must not be ignored."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __bool__(self):
+        return False
+
+    def __call__(self, gcode):
+        self.calls.append(gcode)
+        return True
+
+
 class TestHALBridgeGetValue:
     def test_get_value_delegates_to_cnchal(self):
         cnchal = MockCnchal()
@@ -57,6 +87,12 @@ class TestHALBridgeGetValue:
         result = bridge.get_value('nonexistent.pin')
         assert result is None
 
+    def test_get_value_uses_falsy_injected_cnchal(self):
+        cnchal = FalsyMockCnchal()
+        cnchal.pins['axis.x.eoffset'] = 7
+        bridge = HALBridge(cnchal=cnchal)
+        assert bridge.get_value('axis.x.eoffset') == 7
+
 
 class TestHALBridgeSetP:
     def test_set_p_delegates_to_cnchal(self):
@@ -65,6 +101,12 @@ class TestHALBridgeSetP:
         bridge.set_p('plasmac.x-offset', '100')
         assert cnchal.pins['plasmac.x-offset'] == '100'
         assert cnchal.set_p_calls == [('plasmac.x-offset', '100')]
+
+    def test_set_p_uses_falsy_injected_cnchal(self):
+        cnchal = FalsyMockCnchal()
+        bridge = HALBridge(cnchal=cnchal)
+        bridge.set_p('plasmac.x-offset', '25')
+        assert cnchal.pins['plasmac.x-offset'] == '25'
 
 
 class TestHALBridgeSendMdi:
@@ -77,6 +119,12 @@ class TestHALBridgeSendMdi:
         bridge = HALBridge(issue_mdi_fn=capture)
         bridge.send_mdi('G0 X10 Y20')
         assert received == ['G0 X10 Y20']
+
+    def test_send_mdi_uses_falsy_injected_callable(self):
+        issue_mdi_fn = FalsyMdi()
+        bridge = HALBridge(issue_mdi_fn=issue_mdi_fn)
+        assert bridge.send_mdi('G0 X10 Y20') is True
+        assert issue_mdi_fn.calls == ['G0 X10 Y20']
 
 
 class TestHALBridgeWaitComplete:
@@ -93,6 +141,18 @@ class TestHALBridgeWaitComplete:
         bridge.wait_complete()
         bridge.wait_complete()
         assert cmd.wait_complete_calls == 3
+
+    def test_wait_complete_uses_falsy_injected_cmd(self):
+        cmd = FalsyMockCmd()
+        bridge = HALBridge(cmd=cmd)
+        bridge.wait_complete()
+        assert cmd.wait_complete_calls == 1
+
+    def test_wait_complete_falls_back_to_default_cmd(self):
+        cmd = MockCmd()
+        with patch("monokrom.plasma.hal_bridge._default_cmd", return_value=cmd):
+            HALBridge().wait_complete()
+        assert cmd.wait_complete_calls == 1
 
 
 class TestHALBridgeSetOffset:
@@ -146,7 +206,7 @@ class TestHALBridgeCheckError:
         mock_stat = MockStat()
         mock_status = MockStatus(mock_stat)
 
-        with _patch_plugin("status", mock_status):
+        with patch("qtpyvcp.plugins.getPlugin", return_value=mock_status):
             bridge = HALBridge()
             result = bridge.check_error()
             assert result == 0
@@ -156,7 +216,7 @@ class TestHALBridgeCheckError:
         mock_stat._errcode = 5
         mock_status = MockStatus(mock_stat)
 
-        with _patch_plugin("status", mock_status):
+        with patch("qtpyvcp.plugins.getPlugin", return_value=mock_status):
             bridge = HALBridge()
             result = bridge.check_error()
             assert result == 5
@@ -191,24 +251,3 @@ class MockStatus:
     """Mock status plugin."""
     def __init__(self, stat):
         self.stat = stat
-
-
-class _patch_plugin:
-    """Temporarily replace a qtpyvcp plugin for testing."""
-    def __init__(self, name, mock_obj):
-        self._name = name
-        self._mock = mock_obj
-        self._original = None
-
-    def __enter__(self):
-        import qtpyvcp.plugins
-        self._original = qtpyvcp.plugins._PLUGINS.get(self._name)
-        qtpyvcp.plugins._PLUGINS[self._name] = self._mock
-        return self._mock
-
-    def __exit__(self, *args):
-        import qtpyvcp.plugins
-        if self._original is not None:
-            qtpyvcp.plugins._PLUGINS[self._name] = self._original
-        else:
-            qtpyvcp.plugins._PLUGINS.pop(self._name, None)
