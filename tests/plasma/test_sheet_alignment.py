@@ -7,15 +7,19 @@ class MockHal:
     def __init__(self):
         self.mdi_commands = []
         self.wait_complete_calls = 0
+        self.check_error_calls = 0
+        self.send_mdi_result = True
         self._errcode = 0
 
     def send_mdi(self, gcode):
         self.mdi_commands.append(gcode)
+        return self.send_mdi_result
 
     def wait_complete(self):
         self.wait_complete_calls += 1
 
     def check_error(self):
+        self.check_error_calls += 1
         return self._errcode
 
 
@@ -203,6 +207,28 @@ class TestSheetAlignmentSetPoint:
         assert service.sheet_align_p2 == [300.25, 400.5]
         assert hal.mdi_commands == ['G10 L2 P0 R0']
 
+    def test_set_point_1_not_recorded_when_command_not_queued(self):
+        hal = MockHal()
+        hal.send_mdi_result = False
+        service = SheetAlignmentService(hal)
+        service.sheet_align_p1 = [1.0, 2.0]
+
+        service.set_point_1(MockPos(x=100.5, y=200.75))
+
+        assert service.sheet_align_p1 is None
+        assert hal.wait_complete_calls == 0
+        assert hal.check_error_calls == 0
+
+    def test_set_point_2_not_recorded_on_command_error(self):
+        hal = MockHal()
+        hal._errcode = 5
+        service = SheetAlignmentService(hal)
+        service.sheet_align_p2 = [3.0, 4.0]
+
+        service.set_point_2(MockPos(x=300.25, y=400.5))
+
+        assert service.sheet_align_p2 is None
+
 
 class TestSheetAlignmentAlign:
     def test_align_fails_when_points_not_set(self):
@@ -229,14 +255,42 @@ class TestSheetAlignmentAlign:
         service.sheet_align_p1 = [0.0, 0.0]
         service.sheet_align_p2 = [100.0, 0.0]
 
-        service.align(laser_offset_x_value=5.0, laser_offset_y_value=3.0)
+        result = service.align(laser_offset_x_value=5.0, laser_offset_y_value=3.0)
 
+        assert result is True
         assert 'G10 L2 P0 R0' in hal.mdi_commands
         assert 'G10 L2 P0 X0 Y0' in hal.mdi_commands
         assert 'G10 L20 P0 X5.0 Y3.0' in hal.mdi_commands
         # index 4 is G10 L2 P0 R<angle>, index 5 is G0 X0 Y0
         assert any('G10 L2 P0 R' in cmd for cmd in hal.mdi_commands)
         assert 'G0 X0 Y0' in hal.mdi_commands
+
+    def test_align_checks_each_command_once_on_success(self):
+        hal = MockHal()
+        service = SheetAlignmentService(hal)
+        service.sheet_align_p1 = [0.0, 0.0]
+        service.sheet_align_p2 = [100.0, 0.0]
+
+        service.align(0, 0)
+
+        assert hal.wait_complete_calls == 5
+        assert hal.check_error_calls == 5
+
+    def test_align_aborts_when_command_not_queued(self):
+        hal = MockHal()
+        hal.send_mdi_result = False
+        service = SheetAlignmentService(hal)
+        service.sheet_align_p1 = [0.0, 0.0]
+        service.sheet_align_p2 = [100.0, 0.0]
+
+        result = service.align(0, 0)
+
+        assert result is False
+        assert service.sheet_align_p1 is None
+        assert service.sheet_align_p2 is None
+        assert hal.mdi_commands == ['G10 L2 P0 R0']
+        assert hal.wait_complete_calls == 0
+        assert hal.check_error_calls == 0
 
     def test_align_resets_state_on_success(self):
         hal = MockHal()
@@ -282,7 +336,6 @@ class TestSheetAlignmentAlign:
         service.sheet_align_p2 = [100.0, 0.0]
 
         # Only fail on the last command (G0 X0 Y0)
-        original_check_error = hal.check_error
         call_count = [0]
         def failing_check():
             call_count[0] += 1

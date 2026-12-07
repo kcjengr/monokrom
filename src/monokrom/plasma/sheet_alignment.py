@@ -121,14 +121,29 @@ class SheetAlignmentService:
             'btn_sheet_doalign': {'enabled': False},
         }
 
+    def _issue_command(self, cmd):
+        """Send one alignment MDI command and verify it completed cleanly."""
+        if not self.hal.send_mdi(cmd):
+            LOG.error("Sheet alignment command was not queued: %s", cmd)
+            return False
+
+        self.hal.wait_complete()
+        errcode = self.hal.check_error()
+        if errcode != 0:
+            LOG.error("Sheet alignment command failed: %s (error code %s)", cmd, errcode)
+            return False
+        return True
+
     def set_point_1(self, pos_absolute):
         """Record point 1 from current machine position.
 
         Args:
             pos_absolute: Plugin providing absolute axis positions [x, y].
         """
-        self.hal.send_mdi('G10 L2 P0 R0')
-        self.hal.wait_complete()
+        if not self._issue_command('G10 L2 P0 R0'):
+            self.sheet_align_p1 = None
+            return
+
         x_current_pos = float(pos_absolute.Absolute(0))
         y_current_pos = float(pos_absolute.Absolute(1))
         self.sheet_align_p1 = [x_current_pos, y_current_pos]
@@ -139,8 +154,10 @@ class SheetAlignmentService:
         Args:
             pos_absolute: Plugin providing absolute axis positions [x, y].
         """
-        self.hal.send_mdi('G10 L2 P0 R0')
-        self.hal.wait_complete()
+        if not self._issue_command('G10 L2 P0 R0'):
+            self.sheet_align_p2 = None
+            return
+
         x_current_pos = float(pos_absolute.Absolute(0))
         y_current_pos = float(pos_absolute.Absolute(1))
         self.sheet_align_p2 = [x_current_pos, y_current_pos]
@@ -156,7 +173,8 @@ class SheetAlignmentService:
             laser_offset_y_value: Current laser Y offset from UI widget.
 
         Returns:
-            bool: True if alignment succeeded, False if points not set.
+            bool: True if alignment succeeded, False if points are missing or
+                a command could not be queued/completed.
         """
         if self.sheet_align_p1 is None or self.sheet_align_p2 is None:
             return False
@@ -174,10 +192,7 @@ class SheetAlignmentService:
         ]
 
         for cmd in commands:
-            self.hal.send_mdi(cmd)
-            self.hal.wait_complete()
-            if self.hal.check_error() != 0:
-                LOG.error(f"Sheet alignment failed at '{cmd}', error code {self.hal.check_error()}")
+            if not self._issue_command(cmd):
                 self.sheet_align_p1 = None
                 self.sheet_align_p2 = None
                 return False
