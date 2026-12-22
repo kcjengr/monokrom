@@ -24,25 +24,31 @@ def test_mdi_moves_axes(vcp, machine_on):
     assert entry is not None and send is not None
 
     before = tuple(stat.position[:2])
-    entry.setText("G0 X10 Y10")
+    entry.setText("G53 G0 X10 Y10")
     send.click()
 
     def moved():
         stat.poll()
-        return (
-            abs(stat.position[0] - before[0] - 10) < 0.01
-            and abs(stat.position[1] - before[1] - 10) < 0.01
-        )
+        return abs(stat.position[0] - 10) < 0.01 and abs(stat.position[1] - 10) < 0.01
 
     def state():
         stat.poll()
+        history = vcp.mdihistory
+        rows = [
+            (history.item(i).text(), history.item(i).data(256))
+            for i in range(min(3, history.count()))
+        ]
+        pause = vcp.findChild(QWidget, "btnMdiPauseQ")
         return (
-            "position=%r task_mode=%r interp=%r exec=%r dialogs=%r"
+            "before=%r position=%r task_mode=%r interp=%r exec=%r paused=%r rows=%r dialogs=%r"
             % (
+                before,
                 stat.position[:3],
                 stat.task_mode,
                 stat.interp_state,
                 stat.exec_state,
+                pause.isChecked() if pause else None,
+                rows,
                 vcp.e2e_dialogs,
             )
         )

@@ -76,6 +76,11 @@ def reset_ui(vcp):
         vcp.on_sheet_align_laser(False)
     process_events(0.05)
 
+    pause = vcp.findChild(QWidget, "btnMdiPauseQ")
+    if pause is not None and pause.isChecked():
+        pause.click()
+        process_events(0.05)
+
     yield
 
 
