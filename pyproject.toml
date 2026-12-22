@@ -33,6 +33,9 @@ pytest-mock = "^3.12"
  python_classes = ["Test*"]
  python_functions = ["test_*"]
  addopts = "-v"
+ markers = [
+     "e2e: end-to-end UI tests that need a LinuxCNC install; run with --run-e2e",
+ ]
 
 [tool.poetry.group.docs.dependencies]
 sphinx = "^7.0"

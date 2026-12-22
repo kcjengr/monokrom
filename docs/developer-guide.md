@@ -220,12 +220,29 @@ required.
 python3 -m pytest -q
 ```
 
-The current suite has 356 tests, including coverage for the services, Quickshape generators,
+The current suite has 365 tests, including coverage for the services, Quickshape generators,
 setup/migration classes, and HAL bridge. `tests/plasma/test_setup.py` uses fixtures from
 `Supporting-Collateral/hw-configs/`; those directories must remain in place.
 
 There is no test CI workflow and no enforced lint/format configuration. A local `.mypy.ini`
 exists but is gitignored.
+
+### End-to-end UI tests
+
+`tests/e2e/` contains opt-in tests that launch the real LinuxCNC plasma sim and the full VCP.
+They need a LinuxCNC install and a display, so they are skipped unless `--run-e2e` is given:
+
+```bash
+./scripts/run-e2e.sh          # wraps the command below in xvfb-run when available
+xvfb-run -a python3 -m pytest -m e2e --run-e2e
+```
+
+The harness copies the sim config to a temp directory, starts LinuxCNC headless
+(`DISPLAY = dummy`), and launches the VCP in-process against the same HAL/NML session. Because
+`VCPApplication` is itself a `QApplication`, these tests drive widgets with `QTest` and the
+helpers in `tests/e2e/helpers.py` rather than pytest-qt's `qtbot`.
+
+These tests are local-only by design: they are not run in CI.
 
 ## Debugging
 

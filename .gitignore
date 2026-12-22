@@ -55,6 +55,9 @@ poetry.lock
 # Sphinx build output
 docs/_build/
 
+# E2E test artifacts (screenshots, logs)
+tests/e2e/artifacts/
+
 opencode.json
 
 .mypy.ini
