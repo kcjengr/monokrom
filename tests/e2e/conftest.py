@@ -71,7 +71,10 @@ def reset_ui(vcp):
 
     if vcp.btn_laser.isChecked():
         vcp.btn_laser.click()
-        process_events(0.05)
+    else:
+        # Re-apply the reset state without toggling the laser on.
+        vcp.on_sheet_align_laser(False)
+    process_events(0.05)
 
     yield
 

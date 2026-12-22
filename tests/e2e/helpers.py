@@ -97,8 +97,12 @@ def mdi_send(vcp, command):
 
 
 def mdi_move_to(vcp, stat, x, y, timeout=10.0):
-    """Run ``G0 X.. Y..`` through the MDI panel and wait for the axes to arrive."""
-    mdi_send(vcp, "G0 X%s Y%s" % (x, y))
+    """Move to an absolute machine position via MDI and wait for the axes.
+
+    Uses ``G53`` so the move is independent of whatever WCS offsets or
+    rotation an earlier test left behind.
+    """
+    mdi_send(vcp, "G53 G0 X%s Y%s" % (x, y))
 
     def arrived():
         stat.poll()
