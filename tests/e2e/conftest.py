@@ -13,6 +13,7 @@ Flow:
 """
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -23,6 +24,56 @@ from .helpers import wait_until
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SIM_SOURCE = REPO_ROOT / "linuxcnc" / "configs" / "sim.monokrom"
+ARTIFACTS_DIR = Path(__file__).parent / "artifacts"
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Record each phase report on the item so fixtures can inspect failures."""
+    outcome = yield
+    report = outcome.get_result()
+    setattr(item, "rep_" + report.when, report)
+
+
+@pytest.fixture(autouse=True)
+def capture_artifacts(request, vcp):
+    """On failure, save a screenshot, the dialogs and the LinuxCNC log."""
+    yield
+
+    reports = [
+        getattr(request.node, "rep_" + phase, None)
+        for phase in ("setup", "call")
+    ]
+    if not any(report is not None and report.failed for report in reports):
+        return
+
+    name = re.sub(r"[^A-Za-z0-9_.-]", "_", request.node.name)
+    out = ARTIFACTS_DIR / name
+    out.mkdir(parents=True, exist_ok=True)
+    vcp.grab().save(str(out / "window.png"))
+    (out / "dialogs.txt").write_text(repr(vcp.e2e_dialogs))
+    log = request.getfixturevalue("sim_dir") / "e2e-linuxcnc.log"
+    if log.exists():
+        shutil.copy(log, out / "linuxcnc.log")
+
+
+@pytest.fixture(autouse=True)
+def reset_ui(vcp):
+    """Return the panel to MANUAL with the alignment chain cleared."""
+    from PySide6.QtWidgets import QWidget
+
+    from .helpers import process_events
+
+    manual = vcp.findChild(QWidget, "btnManualState")
+    if manual is not None and manual.isEnabled():
+        manual.click()
+        process_events(0.05)
+
+    if vcp.btn_laser.isChecked():
+        vcp.btn_laser.click()
+        process_events(0.05)
+
+    yield
 
 
 @pytest.fixture(scope="session")
@@ -61,6 +112,12 @@ def sim_dir(tmp_path_factory):
     )
     ini.write_text(text)
     return root / "linuxcnc"
+
+
+@pytest.fixture(scope="session")
+def nc_files(sim_dir):
+    """Temp NC files directory, wired to the sim via PROGRAM_PREFIX."""
+    return sim_dir.parent / "nc_files"
 
 
 @pytest.fixture(scope="session")
@@ -185,7 +242,7 @@ def vcp(linuxcnc_sim, tmp_path_factory):
 
 @pytest.fixture
 def machine_on(linuxcnc_sim, vcp):
-    """Bring the sim to a powered, homed state and let the VCP catch up."""
+    """Bring the sim to a powered state and let the VCP catch up."""
     import linuxcnc
 
     cmd = linuxcnc.command()
