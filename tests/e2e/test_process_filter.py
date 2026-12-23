@@ -58,6 +58,7 @@ def test_filter_change_updates_parameters(vcp, machine_on):
         timeout=5,
         message="material thickness did not follow the filter change",
     )
+    assert vcp.lbl_process_name.text() == vcp.param_name.text()
     decimals = vcp.param_cutfeedrate.decimals()
     assert abs(vcp.param_cutfeedrate.value() - cut.cut_speed) < 10 ** -decimals
 

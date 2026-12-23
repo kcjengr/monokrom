@@ -119,3 +119,49 @@ def mdi_move_to(vcp, stat, x, y, timeout=10.0):
         message="axes did not reach (%s, %s): position=%r"
         % (x, y, stat.position[:2]),
     )
+
+
+def home_all(vcp, stat, timeout=30):
+    """Home every joint through the VCP's HOME ALL button.
+
+    If the machine is already homed this is a no-op: unhoming and re-homing
+    the sim's shared switches is unreliable.
+    """
+    import linuxcnc
+
+    stat.poll()
+    if all(stat.homed[:3]):
+        return
+
+    # The sim's shared home switches sit at X=1 and Y=0.5, and LinuxCNC
+    # refuses to home while they are already closed.
+    mdi_move_to(vcp, stat, -1, -1)
+    process_events(0.2)
+
+    # Jogging switches motion to teleop mode, which blocks homing.
+    cmd = linuxcnc.command()
+    cmd.mode(linuxcnc.MODE_MANUAL)
+    cmd.teleop_enable(0)
+    cmd.wait_complete()
+    process_events(0.2)
+
+    click(vcp, "actionbutton_15")
+    try:
+        wait_ui(
+            lambda: (stat.poll() is None) and all(stat.homed[:3]),
+            timeout=timeout,
+        )
+    except TimeoutError as exc:
+        stat.poll()
+        raise AssertionError(
+            "joints did not home: homed=%r motion_mode=%r task_mode=%r "
+            "task_state=%r interp=%r exec=%r"
+            % (
+                stat.homed[:3],
+                stat.motion_mode,
+                stat.task_mode,
+                stat.task_state,
+                stat.interp_state,
+                stat.exec_state,
+            )
+        ) from exc
