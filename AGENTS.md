@@ -86,7 +86,8 @@ cd src/monokrom/common/sass && qtsass ./yellow.scss -o ../monokrom.qss
 ## Tests and quality gates
 
 - `pytest` is configured in `pyproject.toml`; `testpaths = ["tests"]`.
-- Current suite: **356 tests passing** (Python 3.13, PySide6 6.11). The tests mock LinuxCNC/HAL,
+- Current suite: **365 unit tests passing** (Python 3.13, PySide6 6.11), plus an opt-in
+  end-to-end suite in `tests/e2e/` (see `docs/developer-guide.md`). The tests mock LinuxCNC/HAL,
   so a running LinuxCNC instance is not required.
 - `pytest-qt` and `xvfbwrapper` are declared dev dependencies but are not needed by the current
   headless test suite.

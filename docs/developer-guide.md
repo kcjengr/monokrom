@@ -233,8 +233,8 @@ exists but is gitignored.
 They need a LinuxCNC install and a display, so they are skipped unless `--run-e2e` is given:
 
 ```bash
-./scripts/run-e2e.sh          # wraps the command below in xvfb-run when available
-xvfb-run -a python3 -m pytest -m e2e --run-e2e
+./scripts/run-e2e.sh          # runs each test file in its own bounded session
+xvfb-run -a python3 -m pytest -m e2e --run-e2e tests/e2e/test_smoke.py
 ```
 
 The harness copies the sim config to a temp directory, starts LinuxCNC headless
@@ -242,7 +242,14 @@ The harness copies the sim config to a temp directory, starts LinuxCNC headless
 `VCPApplication` is itself a `QApplication`, these tests drive widgets with `QTest` and the
 helpers in `tests/e2e/helpers.py` rather than pytest-qt's `qtbot`.
 
-These tests are local-only by design: they are not run in CI.
+Coverage: startup and tab navigation, the HAL wiring contract, jog, machine power/estop/homing,
+the MDI panel and queue, MDI motion, cut-process filters and cutchart refresh, all 14 QuickShapes,
+program load/run/pause/abort, sheet alignment, user buttons, G-code load/reload, and the exit
+button.
+
+These tests are local-only by design: they are not run in CI. Without arguments the runner
+gives each file its own pytest process with a timeout, because a long-lived VCP session can
+intermittently deadlock between QtPyVCP's HAL poller thread and the main thread.
 
 ## Debugging
 
