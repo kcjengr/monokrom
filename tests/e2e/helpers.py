@@ -31,7 +31,12 @@ def wait_ui(predicate, timeout=10.0, message=None):
 
 
 def process_events(duration=0.0, app=None):
-    """Let the Qt event loop run for ``duration`` seconds (or one pass)."""
+    """Let the Qt event loop run for ``duration`` seconds (or one bounded pass).
+
+    ``processEvents`` is given a time budget: some widgets (the VTK backplot)
+    re-arm zero-delay timers, and an unbounded call would never return.
+    """
+    from PySide6.QtCore import QEventLoop
     from PySide6.QtWidgets import QApplication
 
     app = app or QApplication.instance()
@@ -39,7 +44,7 @@ def process_events(duration=0.0, app=None):
         return
     deadline = time.monotonic() + duration
     while True:
-        app.processEvents()
+        app.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 20)
         if time.monotonic() >= deadline:
             break
         time.sleep(0.01)
