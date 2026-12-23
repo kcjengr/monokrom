@@ -244,8 +244,8 @@ helpers in `tests/e2e/helpers.py` rather than pytest-qt's `qtbot`.
 
 Coverage: startup and tab navigation, the HAL wiring contract, jog, machine power/estop/homing,
 the MDI panel and queue, MDI motion, cut-process filters and cutchart refresh, all 14 QuickShapes,
-program load/run/pause/abort, sheet alignment, user buttons, G-code load/reload, and the exit
-button.
+program load/run/pause/abort, sheet alignment, user buttons, G-code load/reload, the transform
+panel (tiling, mirror, flip, scale, rotation), and the exit button.
 
 These tests are local-only by design: they are not run in CI. Without arguments the runner
 gives each file its own pytest process with a timeout, because a long-lived VCP session can
