@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 import os
+import sys
 # Force PySide6 before any Qt-touching import (qtpy defaults to PyQt5 if both are installed)
 os.environ.setdefault('QT_API', 'pyside6')
 # Force OpenGL RHI backend for Qt Quick before any Qt context is created.
@@ -95,6 +96,7 @@ Note:
 __version__ = '0.0.1'
 
 VCP_DIR = os.path.realpath(os.path.dirname(__file__))
+sys.path.append(VCP_DIR)
 
 
 def main(machine_type='plasma', opts=None):
