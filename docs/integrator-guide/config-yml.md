@@ -345,7 +345,7 @@ These are organized into categories:
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `thc_feed_rate` | 0.0 | THC feed rate (mm/min) |
-| `framing_feed_rate` | 2000.0 | Framing feed rate (mm/min) |
+| `framing_feed_rate` | 0.0 | Framing feed rate, in machine units per minute. Must be set before Frame Job can be used |
 
 ## Jinja2 Templating
 

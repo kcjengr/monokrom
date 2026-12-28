@@ -74,7 +74,7 @@ The lower-left **CONTROL** panel contains the principal machine-operation button
 | **STOP / ABORT** | Stop or abort the current operation |
 | **M1 BREAK** | Enable or invoke an optional program stop |
 | **CONSUMABLE CHANGE** | Toggle consumable change offset mode |
-| **FRAME JOB** | Trace or check the boundary of the loaded job |
+| **FRAME JOB** | Raise the torch and trace the outline of the cuts in the active work offset, turned with the sheet if it is aligned. With **LASER** on, the laser spot does the tracing. It does not start if the outline goes past the machine limits or if **Framing Feed** is 0 |
 | **PARK** | Move the machine to a predefined parked position |
 | **GOTO WORK ZERO** | Move to the active work-coordinate origin |
 | **GOTO HOME** | Move toward the machine home position |

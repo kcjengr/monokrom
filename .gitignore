@@ -49,6 +49,7 @@ debian/python3-monokrom.substvars
 poetry.lock
 
 *.prefs
+!/Supporting-Collateral/hw-configs/plasma-ui-specific/plasma-ui-specific.prefs
 /.pytest_cache/
 /.mypy_cache/
 

@@ -21,8 +21,7 @@
   - `widgets/` — Plasma-specific Qt Designer widgets and dialogs
   - `config.yml` — QtPyVCP configuration, data plugins, persistent settings
 - `src/monokrom/common/` — shared widgets, `monokrom.qss`, SASS sources, fonts, icons.
-- `src/monokrom/mill/` — minimal Mill VCP. Not documented; `mill/config.yml` references a
-  missing `mill/plasma.qss` (N21).
+- `src/monokrom/mill/` — minimal Mill VCP. Not documented.
 - `linuxcnc/configs/sim.monokrom/` — LinuxCNC sim configs (`common/`, `mill/`, `plasmac/`).
 - `linuxcnc/configs/templates/` — config templates used by the setup/migration tool.
 - `tests/` — pytest suite. `tests/plasma/test_setup.py` uses fixtures from
@@ -108,7 +107,7 @@ cd src/monokrom/common/sass && qtsass ./yellow.scss -o ../monokrom.qss
 - `common/monokrom.qss` is tracked and generated from SASS. Regenerate and commit it when the
   theme changes.
 - `plasma/plasma.qss` exists but is not referenced by `config.yml`; the runtime uses
-  `common/monokrom.qss`. Do not claim `mill/plasma.qss` exists (N21).
+  `common/monokrom.qss`. There is no `mill/plasma.qss`.
 
 ## Config and persistence
 
@@ -134,12 +133,10 @@ cd src/monokrom/common/sass && qtsass ./yellow.scss -o ../monokrom.qss
 
 ## Packaging caveats (deferred fixes)
 
-- `debian/control` still declares PyQt5 dependencies, `X-Python3-Version: >= 3.7`, and
-  `Vcs-Git: .../monokrom-vcp.git` on the PySide6 branch (M64).
-- Debian `postinst` copies sim configs to `~/linuxcnc`, but installed-package
-  `monokrom_plasma --install-sim` does not look in `/usr/share/monokrom/linuxcnc` (M65).
-- `pyproject.toml` and `debian/control` still say Python 3.7; the code requires 3.10+ (M66).
-- The APT path should not be described as fully verified for PySide6 until M64 is fixed.
+- Debian `postinst` copies sim configs to `~/linuxcnc`; `monokrom_plasma --install-sim` copies them
+  again from `/usr/share/monokrom/linuxcnc`.
+- The APT path should not be described as fully verified for PySide6 until the package has been
+  installed from the repository.
 - Version sources disagree: `pyproject.toml` 0.0, `__init__.py` 0.0.1, `config.yml` v0.0.5,
   `docs/conf.py` 0.1, tags v0.1.2, changelog `[0.0]` (N19).
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 import os
+import shutil
 import sys
 # Force PySide6 before any Qt-touching import (qtpy defaults to PyQt5 if both are installed)
 os.environ.setdefault('QT_API', 'pyside6')
@@ -8,7 +9,6 @@ os.environ.setdefault('QT_API', 'pyside6')
 # white triangle error indicator when those backends are unavailable.
 os.environ.setdefault('QSG_RHI_BACKEND', 'opengl')
 import qtpyvcp
-from distutils.dir_util import copy_tree
 #import pydevd;pydevd.settrace()
 
 """Main entry point for MyVCP.
@@ -98,6 +98,24 @@ __version__ = '0.0.1'
 VCP_DIR = os.path.realpath(os.path.dirname(__file__))
 sys.path.append(VCP_DIR)
 
+# Where the sim configs are: in a source checkout, a user install, or the Debian package.
+SIM_CONFIG_DIRS = (
+    os.path.realpath(os.path.join(VCP_DIR, '../../linuxcnc')),
+    os.path.expanduser('~/.local/share/monokrom/linuxcnc'),
+    '/usr/share/monokrom/linuxcnc',
+)
+
+
+def find_sim_configs():
+    """Return the directory that holds the sim configs, or None."""
+    return next((path for path in SIM_CONFIG_DIRS if os.path.isdir(path)), None)
+
+
+def copy_if_newer(src, dst):
+    """Copy a file unless the one that is already there is as new or newer."""
+    if not os.path.exists(dst) or os.path.getmtime(src) > os.path.getmtime(dst):
+        shutil.copy2(src, dst)
+
 
 def main(machine_type='plasma', opts=None):
 
@@ -118,11 +136,13 @@ def main(machine_type='plasma', opts=None):
                           vcp_version=__version__)
 
         if opts.install_sim:
-            src = os.path.join(VCP_DIR, '../../linuxcnc')
-            if not os.path.isdir(src):
-                src = os.path.expanduser('~/.local/share/monokrom/linuxcnc')
+            src = find_sim_configs()
+            if src is None:
+                print("The sim configs were not found. Looked in: " + ", ".join(SIM_CONFIG_DIRS), file=sys.stderr)
+                sys.exit(1)
 
-            copy_tree(src, os.path.expanduser('~/linuxcnc'), update=1)
+            shutil.copytree(src, os.path.expanduser('~/linuxcnc'),
+                            copy_function=copy_if_newer, dirs_exist_ok=True)
             print("Successfully copied sim configs to ~/linuxcnc.")
             return
 

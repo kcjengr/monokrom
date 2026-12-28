@@ -649,70 +649,90 @@ class MainWindow(VCPMainWindow):
     # Frame prog on work piece
     #
     def frame_work(self):
-        # the part of the program that is in the active work offset
-        paths = self.vtkbackplot.path_groups
-        rows = [row for row in paths.rows() if row.wcs_index == STAT.g5x_index - 1]
-        program_bounds = paths.world_bounds(rows)
-        if program_bounds is None:
-            LOG.error("FRAMING ERROR: no program in the active work offset")
-            return
-        LOG.debug(f"prog bounds = {program_bounds}")
-        # sample bounds response: (5.659999976158142, 242.86000610351562, 6.462499976158142, 85.72250366210938, 0.0, 0.0)
-        # in min/max pairs for X, Y and Z
-        x_length = program_bounds[1] - program_bounds[0]
-        y_length = program_bounds[3] - program_bounds[2]
-        # ignore Z as we don't use it for bounding
-        # get max z-height, x-current, y-current
-        x_current = POS.abs(0)
-        y_current = POS.abs(1)
-        # boundaries for move
-        min_max_x = INFO.getAxisMinMax("X")[0]
-        min_max_y = INFO.getAxisMinMax("Y")[0]
-        min_max_z = INFO.getAxisMinMax("Z")[0]
-        x_laser_offset = self.laser_offset_x.value()
-        y_laser_offset = self.laser_offset_y.value()
-        if not self.btn_laser.isChecked():
-            x_laser_offset = 0
-            y_laser_offset = 0
+        """Trace the outline of the part with the torch raised and off.
 
-        if (y_current + y_length + y_laser_offset) > min_max_y[1]:
-            LOG.error("FRAMING ERROR: Y will exceed Y-Max")
-            return
-        if (x_current + x_length + x_laser_offset) > min_max_x[1]:
-            LOG.error("FRAMING ERROR: X will exceed X-Max")
-            return
-        if (y_current + y_length + y_laser_offset) < min_max_y[0]:
-            LOG.error("FRAMING ERROR: Y will exceed Y-Min")
-            return
-        if (x_current + x_length + x_laser_offset) < min_max_x[0]:
-            LOG.error("FRAMING ERROR: X will exceed X-Min")
+        The outline is the box around the cuts in the active work offset, laid
+        out along that offset's axes, so it turns with a rotated sheet. Every
+        move is a machine position (G53) that has been checked against the
+        limits first, and nothing here leaves LinuxCNC in another mode.
+        """
+        rows = [
+            row
+            for row in self.vtkbackplot.path_groups.rows()
+            if row.wcs_index == STAT.g5x_index - 1 and row.role in ("feed", "arcfeed")
+        ]
+        if not rows:
+            self._refuse_framing(
+                "There are no cuts in the active work offset, so there is no part to trace. "
+                "Load a program, or select the work offset that the program uses."
+            )
             return
 
         feed_rate = self.framing_feed_rate.value()
-        # move_cmd = (
-        #     f"F{feed_rate};"
-        #     f"G53 G0 Z{min_max_z[1]};"
-        #     f"G53 G0 X{x_current + x_laser_offset} Y{y_current + y_laser_offset};"
-        #     f"G53 G1 Y{y_current + y_laser_offset + y_length};"
-        #     f"G53 G1 X{x_current + x_laser_offset + x_length};"
-        #     f"G53 G1 Y{y_current + y_laser_offset};"
-        #     f"G53 G1 X{x_current + x_laser_offset};"
-        #     f"G53 G1 X{x_current}Y{y_current}"
-        # )
-        move_cmd = (
-            f"F{feed_rate};"
-            f"G53 G0 Z{min_max_z[1]};"
-            f"G0 X{x_laser_offset} Y{y_laser_offset};"
-            f"G91;"
-            f"G1 Y{y_length};"
-            f"G1 X{x_length};"
-            f"G1 Y-{y_length};"
-            f"G1 X-{x_length};"
-            f"G90;"
-            f"G53 G1 X{x_current}Y{y_current}"
-        )
-        self.hal.send_mdi(move_cmd)
-        LOG.debug("Frame complete")
+        if feed_rate <= 0:
+            self._refuse_framing(
+                "The framing feed is 0, so the torch could not move around the part. "
+                "Set FRAMING FEED on the SETTINGS tab."
+            )
+            return
+
+        x_low = min(row.local_low[0] for row in rows)
+        y_low = min(row.local_low[1] for row in rows)
+        x_high = max(row.local_high[0] for row in rows)
+        y_high = max(row.local_high[1] for row in rows)
+
+        # With the laser on, the torch is shifted so that the laser spot does the tracing.
+        x_laser_offset = self.laser_offset_x.value() if self.btn_laser.isChecked() else 0
+        y_laser_offset = self.laser_offset_y.value() if self.btn_laser.isChecked() else 0
+
+        corners = []
+        for x, y in ((x_low, y_low), (x_low, y_high), (x_high, y_high), (x_high, y_low)):
+            x_machine, y_machine, _ = rows[0].world_point((x, y, 0))
+            corners.append((x_machine + x_laser_offset, y_machine + y_laser_offset))
+
+        limits = {axis: INFO.getAxisMinMax(axis)[0] for axis in "XYZ"}
+        for index, axis in enumerate("XY"):
+            low_limit, high_limit = limits[axis]
+            low = min(corner[index] for corner in corners)
+            high = max(corner[index] for corner in corners)
+            if low < low_limit or high > high_limit:
+                unit = "mm" if STAT.linear_units == 1 else "in"
+                self._refuse_framing(
+                    f"The outline of the part goes past the {axis} travel of the machine. "
+                    f"In machine coordinates it runs from {low:.3f} {unit} to {high:.3f} {unit}, "
+                    f"and the machine can go from {low_limit:.3f} {unit} to {high_limit:.3f} {unit}. "
+                    "Move the work offset, or the sheet, so that the whole part is on the table."
+                )
+                return
+
+        # LinuxCNC reads these numbers in the units that are active (G20 or G21).
+        mm_per_active_unit = 25.4 if STAT.program_units == 1 else 1
+        scale = 1 / (STAT.linear_units * mm_per_active_unit)
+
+        def word(axis, value):
+            # A hair inside the limits, so that rounding cannot take a move past them.
+            low_limit, high_limit = limits[axis]
+            value = min(max(value * scale, low_limit * scale + 0.0001), high_limit * scale - 0.0001)
+            return f"{axis}{value:.5f}"
+
+        def position(x, y):
+            return f"{word('X', x)} {word('Y', y)}"
+
+        commands = [
+            f"F{feed_rate * scale:.4f}",
+            f"G53 G0 {word('Z', limits['Z'][1])}",
+            f"G53 G0 {position(*corners[0])}",
+            *(f"G53 G1 {position(*corner)}" for corner in corners[1:] + corners[:1]),
+            f"G53 G1 {position(*STAT.position[:2])}",
+        ]
+        # G53 needs absolute distance mode.
+        if 910 in STAT.gcodes:
+            commands = ["G90", *commands, "G91"]
+        self.hal.send_mdi(";".join(commands))
+
+    def _refuse_framing(self, reason):
+        LOG.error(f"Frame Job not started: {reason}")
+        QMessageBox.warning(self, "Frame Job Not Started", reason)
 
     #
     # Adjust virtual offsets to cope with sheet stock

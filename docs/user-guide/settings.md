@@ -208,7 +208,7 @@ X and Y offsets for auxiliary devices. These shift the coordinate system so that
 | **Consumable XY Feedrate** | Speed for XY movement when positioning for consumable changes. | `0.00` |
 | **Consumable X Offset** | X position where consumable changes occur. | `7.99900` |
 | **Consumable Y Offset** | Y position where consumable changes occur. | `7.99900` |
-| **Framing Feed** | Speed for framing (outline) operations. | `0.00` |
+| **Framing Feed** | Speed for framing (outline) operations. Must be set before **FRAME JOB** can be used. | `0.00` |
 
 ---
 

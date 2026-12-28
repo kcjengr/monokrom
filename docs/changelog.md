@@ -43,7 +43,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Frame job shows a message when the active work offset has no program, instead of failing.
+- Frame Job traces the part where it is, at its real size, also with a rotated sheet and with G20
+  or G21 active. The whole outline is checked against the machine limits before anything moves,
+  and G91 is never left active.
+- Frame Job says on screen why it did not start: no cuts in the active work offset, a framing
+  feed of 0, or an outline past the machine limits.
+- The sim configs start on LinuxCNC 2.10, which has no `iocontrol.0.lube` pin.
+- The mill sim config starts: its display program is `monokrom_mill`.
+- The mill screen no longer asks for a stylesheet that does not exist.
+- `--install-sim` finds the sim configs of the Debian package.
+- `distutils`, which Python 3.12 dropped, is no longer used.
+- The Debian package asks for PySide6 and QtPyVCP instead of PyQt5.
+- The qtplasmac settings file that the unit tests read is in the repository.
 
 ### Security
 

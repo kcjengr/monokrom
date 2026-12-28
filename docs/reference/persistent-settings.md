@@ -129,7 +129,7 @@ to the `.prefs` file (pickle format) and restored automatically on VCP restart.
 | Setting | Default | Type | Tab | Description |
 |---------|---------|------|-----|-------------|
 | `thc_feed_rate` | 0.0 | float | Settings | THC feed rate (mm/min) |
-| `framing_feed_rate` | 2000.0 | float | Settings | Framing feed rate (mm/min) |
+| `framing_feed_rate` | 0.0 | float | Settings | Framing feed rate, in machine units per minute. Must be set before Frame Job can be used |
 
 ## Locked Filter Settings
 
