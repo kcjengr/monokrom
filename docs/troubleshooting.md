@@ -215,13 +215,13 @@ probed height result.
 
 ### Backplot Not Displaying
 
-1. **Check VTK configuration** — Verify the SPINDLE model is configured:
+1. **Check the jet model** — Verify the SPINDLE model is configured:
    ```ini
    [VTK]
    SPINDLE = jet_tracking_crosshair.stl
    ```
 2. **Check file is loaded** — Backplot only shows after a file is loaded.
-3. **Check OpenGL** — Black VTK window indicates OpenGL issues (see above).
+3. **Check OpenGL** — A black backplot indicates OpenGL issues (see above).
 
 ## Error Messages
 

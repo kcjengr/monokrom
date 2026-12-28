@@ -180,8 +180,8 @@ net pendant.macro3 => halui.mdi-command.3
 This file contains simulator-specific HAL connections:
 
 ```text
-# Simulated axis positions for VTK backplot
-# (These connect simulated joint positions to the VTK display)
+# Simulated axis positions for the backplot
+# (These connect simulated joint positions to the backplot)
 ```
 
 ## Customizing Post-GUI HAL

@@ -64,7 +64,7 @@ def __init__(self, *args, **kwargs):
 - `_init_services()` creates `HALBridge`, `ConsumableChangeService`,
   `SheetAlignmentService`, `CutRecoveryService`, `ShapeGeneratorService`, `FileOpsService`, and
   `ProcessFilterService`, and loads the `plasmaprocesses` plugin.
-- `_setup_ui_defaults()` applies initial widget state, VTK/backplot defaults, jog defaults, user
+- `_setup_ui_defaults()` applies initial widget state, backplot defaults, jog defaults, user
   buttons, and locked process filters.
 - `_connect_signals()` connects UI signals, including the MDI panel service creation.
 - `_create_hal_pins()` adds the VCP's own HAL pins/listeners through `qtpyvcp.hal`.

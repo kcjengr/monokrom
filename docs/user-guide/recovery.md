@@ -33,12 +33,12 @@ contains the following controls:
 ### Standard Recovery
 
 1. **Cut is interrupted** — Feed hold is active, machine is paused (display shows **CYCLE PAUSED**).
-2. **Assess the situation** — Look at the VTK backplot to see where the cut stopped relative
+2. **Assess the situation** — Look at the backplot to see where the cut stopped relative
    to the program path.
 3. **Access recovery controls** — Open the **JOG** tab to reveal the Cut Recovery panel.
 4. **Reposition the torch** — Use the directional arrows and REVERSE/FORWARD controls to
    move the torch to a point slightly before the interruption point (to re-establish the arc properly).
-5. **Verify position** — Check the DRO values and VTK backplot to confirm position.
+5. **Verify position** — Check the DRO values and backplot to confirm position.
 6. **Resume** — Press **CYCLE START**. The machine resumes cutting from the current position.
 
 ### Recovery After Void Detection

@@ -3385,7 +3385,7 @@ EXTENT</string>
                </widget>
               </item>
               <item>
-               <widget class="VTKBackPlot" name="vtkbackplot"/>
+               <widget class="Qt3D0" name="vtkbackplot"/>
               </item>
               <item>
                <widget class="QWidget" name="widget_8" native="true">
@@ -8752,7 +8752,7 @@ ANTI-DIVE</string>
            </spacer>
           </item>
           <item row="0" column="0">
-           <widget class="VTKBackPlot" name="vtk_qs">
+           <widget class="Qt3D0" name="vtk_qs">
             <property name="minimumSize">
              <size>
               <width>400</width>
@@ -10569,7 +10569,7 @@ ANTI-DIVE</string>
    <header>qtpyvcp.widgets.display_widgets.status_led</header>
   </customwidget>
   <customwidget>
-   <class>VTKBackPlot</class>
+   <class>Qt3D0</class>
    <extends>QWidget</extends>
    <header>qtpyvcp.widgets.display_widgets.designer_plugins</header>
    <container>1</container>

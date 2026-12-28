@@ -6,7 +6,8 @@ import linuxcnc
 
 ### Supports the @Slot decorator to solve property type issues.
 from PySide6.QtCore import Slot, QTimer
-from PySide6.QtWidgets import QAbstractButton, QTableView, QMessageBox
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QAbstractButton, QTableView, QMessageBox, QSizePolicy
 import qtpyvcp
 from qtpyvcp.widgets.form_widgets.main_window import VCPMainWindow
 from qtpyvcp.plugins import getPlugin
@@ -178,11 +179,13 @@ class MainWindow(VCPMainWindow):
         self.probe_timer = QTimer()
         self.probe_timer.timeout.connect(self.probe_timeout)
 
-        # -- Tab visibility / VTK defaults ----------------------------------------
+        # -- Tab visibility / backplot defaults ------------------------------------
         self.tabs_ctl_run_right.setTabVisible(2, False)
         self.tab_holes_and_slots.setTabVisible(1, False)
 
         for plot in (self.vtkbackplot, self.vtk_qs):
+            plot.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+            plot.backgroundColor = QColor("#000000")
             plot.update_active_wcs(0)
             plot.setViewZ()
             plot.enable_panning(True)
@@ -308,7 +311,7 @@ class MainWindow(VCPMainWindow):
 
         self.btn_consumable_change.toggled.connect(self.on_consumable_toggle)
 
-        # -- VTK ------------------------------------------------------------------
+        # -- Backplot -------------------------------------------------------------
         self.vtk_center.clicked.connect(lambda: self.vtkbackplot.setViewProgram("Z"))
 
         # -- MDI ------------------------------------------------------------------
@@ -381,16 +384,9 @@ class MainWindow(VCPMainWindow):
         QApplication.instance().quit()
 
     def reset_vtk_btns(self):
-        # Sync buttons to the VTK actors' current state (which may have been
-        # rebuilt with saved settings when a file was loaded)
-        if (self.vtkbackplot.program_bounds_actors and
-                self.vtkbackplot.active_wcs_index in self.vtkbackplot.program_bounds_actors):
-            self.vtk_prog_extent.setChecked(
-                self.vtkbackplot.program_bounds_actors[
-                    self.vtkbackplot.active_wcs_index].GetXAxisVisibility())
-        if self.vtkbackplot.machine_actor is not None:
-            self.vtk_mach_extent.setChecked(
-                self.vtkbackplot.machine_actor.GetXAxisVisibility())
+        # Sync the extent buttons to what the backplot shows
+        self.vtk_prog_extent.setChecked(self.vtkbackplot.programBoundsVisible)
+        self.vtk_mach_extent.setChecked(self.vtkbackplot.machineBoundsVisible)
 
     def set_openfile(self, file_str):
         self.latest_real_file = file_str
@@ -517,9 +513,8 @@ class MainWindow(VCPMainWindow):
 
     def breadcrumbs_tracked(self, state):
         LOG.debug(f"breadcrumb tracked {state}")
-        vtk = self.vtkbackplot
-        vtk.enableBreadcrumbs(state)
-        vtk.clearLivePlot()
+        self.vtkbackplot.enableBreadcrumbs(state)
+        self.vtkbackplot.clearLivePlot()
 
     def force_cutchart_reload(self, value):
         LOG.debug(f"Cutchart_Reload = {value}")
@@ -654,9 +649,13 @@ class MainWindow(VCPMainWindow):
     # Frame prog on work piece
     #
     def frame_work(self):
-        # hack into VTK to get at some internals to get prog bounds
-        vtk = self.vtkbackplot
-        program_bounds = vtk.program_bounds_actors[vtk.active_wcs_index].GetBounds()
+        # the part of the program that is in the active work offset
+        paths = self.vtkbackplot.path_groups
+        rows = [row for row in paths.rows() if row.wcs_index == STAT.g5x_index - 1]
+        program_bounds = paths.world_bounds(rows)
+        if program_bounds is None:
+            LOG.error("FRAMING ERROR: no program in the active work offset")
+            return
         LOG.debug(f"prog bounds = {program_bounds}")
         # sample bounds response: (5.659999976158142, 242.86000610351562, 6.462499976158142, 85.72250366210938, 0.0, 0.0)
         # in min/max pairs for X, Y and Z

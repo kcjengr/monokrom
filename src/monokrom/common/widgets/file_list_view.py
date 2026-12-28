@@ -193,7 +193,7 @@ class MkFileTableView(QTableView):
             hideActiveDialog()
             self.fileLoadFromDialog.emit(absolute_path)
             loadProgram(absolute_path)
-            # Sync extent buttons to the newly rebuilt VTK actor state
+            # Sync extent buttons to what the backplot shows
             w = self.window()
             if w is not None and hasattr(w, 'reset_vtk_btns'):
                 w.reset_vtk_btns()

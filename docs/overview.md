@@ -46,7 +46,7 @@ arc start, cut types, hole cutting) while adding:
 | Cut recovery      | Basic feed hold              | 8-directional jog pad with kerf-width incremental moves                                    |
 | Consumable change | Manual offset                | Automated X/Y offset state machine via HAL pin                                             |
 | Sheet alignment   | Manual coordinate rotation   | Two-point alignment service with laser offset compensation                                 |
-| VTK backplot      | Basic 3D view                | Enhanced with breadcrumbs, WCS support, program/machine bounds                             |
+| 3D backplot       | Basic 3D view                | Enhanced with breadcrumbs, WCS support, program/machine bounds                             |
 | Process logging   | Limited                      | Cut length, cut time, arc OK indicator on stats tab                                        |
 | MDI assistance    | Basic entry                  | G-code word parameter lookup with suggestion buttons                                       |
 | Config system     | INI-based                    | YAML with Jinja2 templating, persistent settings via pickle                                |

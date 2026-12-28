@@ -911,5 +911,5 @@ QLabel {
   border-top-left-radius: 0px;
   border-bottom-left-radius: 0px; }
 
-VTKBackPlot QLabel {
+Qt3D0 QLabel {
   font-weight: normal; }

@@ -11,7 +11,7 @@ Once the VCP has loaded, verify basic operation with the following steps:
    axes respond correctly.
 
 4. **Load a program** — Click the file browser icon or press `Ctrl+O` to load a G-code file
-   from `~/linuxcnc/nc_files/`. The VTK backplot should display the toolpath.
+   from `~/linuxcnc/nc_files/`. The backplot should display the toolpath.
 
 5. **Select a material** — Click the material dropdown in the preview window to select a
    material from the process database.

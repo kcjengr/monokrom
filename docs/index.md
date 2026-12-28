@@ -18,7 +18,7 @@ capabilities including:
 - **Cut Recovery** — 8-directional jog pad for recovering from interrupted cuts
 - **Consumable Change** — Automated X/Y offset management for tip/wheel changes
 - **Sheet Alignment** — Two-point coordinate system rotation with laser offset compensation
-- **VTK Backplot** — 3D visualization of G-code programs
+- **3D Backplot** — 3D visualization of G-code programs
 - **Process Logging** — Cut length, time, and arc OK statistics
 
 ## Documentation Sections

@@ -18,7 +18,7 @@ A feature-rich plasma cutting interface built on [QtPyVCP](https://www.qtpyvcp.c
 - **Cut Recovery** — 8-directional jog pad for recovering from interrupted cuts
 - **Consumable Change** — Automated X/Y offset management for tip/wheel changes
 - **Sheet Alignment** — Two-point coordinate system rotation with laser offset compensation
-- **VTK Backplot** — 3D visualization of G-code programs with breadcrumbs and WCS support
+- **3D Backplot** — 3D visualization of G-code programs with breadcrumbs and WCS support
 - **Process Logging** — Cut length, time, and arc OK statistics
 - **THC** — Thermal Height Control with PID tuning, VAD, void sensing, mesh mode
 - **Probing** — Ohmic probe and float switch support

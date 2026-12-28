@@ -30,7 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Nothing yet.
+- The backplot is QtPyVCP's Qt Quick 3D backplot (`Qt3D0`) instead of the VTK one, on the plasma
+  and mill screens. It needs QtPyVCP 6.0.9-42.dev or later. VTK is no longer installed.
 
 ### Deprecated
 
@@ -42,7 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Nothing yet.
+- Frame job shows a message when the active work offset has no program, instead of failing.
 
 ### Security
 

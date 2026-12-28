@@ -54,7 +54,7 @@ GEOMETRY = xyz
 |-----------|-------------|
 | `DISPLAY` | VCP to launch — `monokrom_plasma` (16:9, 1080p) |
 | `KEYBOARD_JOG` | Enable keyboard jogging |
-| `JET` | Enable VTK jet/spindle display |
+| `JET` | Enable jet/spindle display |
 | `CONFIRM_EXIT` | Require confirmation on exit |
 | `FULLSCREEN` | Start in fullscreen mode |
 | `GCODE_SYNTAX` | Syntax highlighting profile file |

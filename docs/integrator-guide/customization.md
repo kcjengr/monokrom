@@ -193,7 +193,7 @@ filter:
 
 ## Customizing the Preview View
 
-The VTK backplot can be customized through the INI file:
+The backplot can be customized through the INI file:
 
 ```ini
 [VTK]
