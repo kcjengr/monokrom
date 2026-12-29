@@ -5,6 +5,11 @@ LOG = logger.getLogger('qtpyvcp.' + __name__)
 
 __updated__ = "2026-07-29"
 
+MM_PER_INCH = 25.4
+G64_TOLERANCE_MM = 0.025
+DEFAULT_LEADIN_MM = 4.0
+
+
 def fix(v):
     return round(v, 5)
 
@@ -26,7 +31,12 @@ def preamble(lines, metric=True):
     lines.append(' M65 P2 (enable THC)\n')
     lines.append(' M65 P3 (enable torch)\n')
     lines.append(' M68 E3 Q0 (velocity 100%)\n')
-    lines.append(' G64 P0.025 Q0.025 (tracking tolerances: 0.025mm)\n') 
+    if metric:
+        tol_text, tol_unit = '0.025', 'mm'
+    else:
+        tol_text = f'{G64_TOLERANCE_MM / MM_PER_INCH:.6f}'
+        tol_unit = 'in'
+    lines.append(f' G64 P{tol_text} Q{tol_text} (tracking tolerances: {tol_text}{tol_unit})\n')
     lines.append(';end pre-amble\n')
 
 def postamble(lines):

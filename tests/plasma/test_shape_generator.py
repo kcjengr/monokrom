@@ -469,6 +469,81 @@ class TestShapeGeneratorMagicMaterialContract:
         assert "na" not in self._fields(lines)
 
 
+class TestShapeGeneratorUnitAwareness:
+    """Lead-in and tracking tolerance must follow the machine units."""
+
+    @staticmethod
+    def _first_point(lines, code):
+        import re
+        pattern = re.compile(code + r" X(" + r"[-+]?(?:\d+\.?\d*|\.\d+)" +
+                             r") Y(" + r"[-+]?(?:\d+\.?\d*|\.\d+)" + r")")
+        for line in lines:
+            match = pattern.search(line)
+            if match:
+                return float(match.group(1)), float(match.group(2))
+        raise AssertionError("no %s XY line in %r" % (code, lines))
+
+    @staticmethod
+    def _radius(point):
+        return (point[0] ** 2 + point[1] ** 2) ** 0.5
+
+    @pytest.mark.parametrize("metric,expected_g64,forbidden", [
+        (True, "G64 P0.025 Q0.025", "G64 P0.000984"),
+        (False, "G64 P0.000984 Q0.000984", "G64 P0.025"),
+    ])
+    @patch("qtpyvcp.utilities.info.Info")
+    def test_circle_leadin_and_units(self, mock_info, metric, expected_g64, forbidden):
+        mock_info.return_value.getIsMachineMetric.return_value = metric
+        from monokrom.plasma.shape_generator import ShapeGeneratorService
+        lines, error = ShapeGeneratorService(_make_mock_mainwindow()).generate(0)
+        assert error is None
+        text = "".join(lines)
+        assert expected_g64 in text
+        assert forbidden not in text
+        if metric:
+            assert "G21" in text and "G20" not in text
+            expected_leadin = 4.0
+        else:
+            assert "G20" in text and "G21" not in text
+            expected_leadin = 4.0 / 25.4
+        start = self._first_point(lines, "G0")
+        # Circle diameter is 100 (mock default); lead-in starts on the -135
+        # degree ray at radius diameter/2 + leadin.
+        assert self._radius(start) - 50.0 == pytest.approx(expected_leadin, abs=1e-4)
+
+    @patch("qtpyvcp.utilities.info.Info")
+    def test_all_shapes_receive_unit_aware_leadin(self, mock_info, monkeypatch):
+        metric = False
+        mock_info.return_value.getIsMachineMetric.return_value = metric
+        from monokrom.plasma import quickshapes as qs
+        from monokrom.plasma.shape_generator import ShapeGeneratorService
+
+        names = (
+            "circle", "rectangle", "donut", "convex_rectangle", "lifting_lug",
+            "u_lug", "pipe_flange", "pipe_saddle", "exhaust_flange",
+            "n_square", "L_gusset", "angle_gusset", "truss_support",
+            "web_stiffener",
+        )
+        recorded = []
+
+        def recorder(name):
+            def call(*args, **kwargs):
+                recorded.append((name, kwargs.get("leadin")))
+                return kwargs.get("lines", []), None
+            return call
+
+        for name in names:
+            monkeypatch.setattr(qs, name, recorder(name))
+
+        service = ShapeGeneratorService(_make_mock_mainwindow())
+        for index in range(14):
+            recorded.clear()
+            lines, error = service.generate(index)
+            assert error is None
+            assert len(recorded) == 1
+            assert recorded[0][1] == pytest.approx(4.0 / 25.4)
+
+
 class TestShapeGeneratorServiceDonut:
     """Tests for donut via ShapeGeneratorService."""
 

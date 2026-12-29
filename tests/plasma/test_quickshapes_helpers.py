@@ -89,6 +89,15 @@ class TestPreamble:
         preamble(lines_list)
         assert any("M65 P3" in line for line in lines_list)
 
+    def test_preamble_metric_g64_tolerance(self, lines_list):
+        preamble(lines_list, metric=True)
+        assert any("G64 P0.025 Q0.025" in line for line in lines_list)
+
+    def test_preamble_inch_g64_tolerance(self, lines_list):
+        preamble(lines_list, metric=False)
+        assert any("G64 P0.000984 Q0.000984" in line for line in lines_list)
+        assert not any("G64 P0.025" in line for line in lines_list)
+
     def test_preamble_has_expected_line_count(self, lines_list):
         preamble(lines_list)
         # 2 comment lines + 8 G-code lines = 10 total

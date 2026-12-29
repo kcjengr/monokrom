@@ -92,6 +92,8 @@ class ShapeGeneratorService:
         smart_hole = mw.chkb_hole_detect_enable.isChecked()
         INFO = Info()
         metric = INFO.getIsMachineMetric()
+        leadin = (qs.DEFAULT_LEADIN_MM if metric
+                  else qs.DEFAULT_LEADIN_MM / qs.MM_PER_INCH)
         thickness = getattr(mw, "_material_thickness", 0) or 1
         thc_widget = getattr(mw, "thc_enabled", None)
         thc_on = 1 if (thc_widget is not None and thc_widget.isChecked()) else 0
@@ -117,7 +119,7 @@ class ShapeGeneratorService:
             mc=material_code,
             lines=lines,
         )
-        return lines, kerf, internal_kerf, smart_hole
+        return lines, kerf, internal_kerf, smart_hole, leadin
 
     def _postamble(self, lines):
         """Append postamble and return the completed lines list."""
@@ -127,40 +129,40 @@ class ShapeGeneratorService:
     # -- Per-shape methods ----------------------------------------------------
 
     def _circle(self):
-        lines, kerf, _, _ = self._common_params()
+        lines, kerf, _, _, leadin = self._common_params()
         diameter = self.main_window.id0_dbl_diam.value()
-        qs.circle(diameter=diameter, kerf=kerf, leadin=4, conv=1, lines=lines)
+        qs.circle(diameter=diameter, kerf=kerf, leadin=leadin, conv=1, lines=lines)
         self._postamble(lines)
         return lines, None
 
     def _rectangle(self):
-        lines, kerf, _, _ = self._common_params()
+        lines, kerf, _, _, leadin = self._common_params()
         width = self.main_window.id1_dbl_width.value()
         height = self.main_window.id1_dbl_height.value()
-        qs.rectangle(width, height, kerf=kerf, leadin=4, conv=1, lines=lines)
+        qs.rectangle(width, height, kerf=kerf, leadin=leadin, conv=1, lines=lines)
         self._postamble(lines)
         return lines, None
 
     def _donut(self):
-        lines, kerf, internal_kerf, smart_hole = self._common_params()
+        lines, kerf, internal_kerf, smart_hole, leadin = self._common_params()
         inner_diam = self.main_window.id2_dbl_inner_diam.value()
         outer_diam = self.main_window.id2_dbl_outer_diam.value()
         qs.donut(od=outer_diam, id=inner_diam, kerf=kerf,
                  internal_kerf=internal_kerf, smarthole=smart_hole,
-                 leadin=4, conv=1, lines=lines)
+                 leadin=leadin, conv=1, lines=lines)
         self._postamble(lines)
         return lines, None
 
     def _convex_rectangle(self):
-        lines, kerf, _, _ = self._common_params()
+        lines, kerf, _, _, leadin = self._common_params()
         width = self.main_window.id3_dbl_width.value()
         height = self.main_window.id3_dbl_height.value()
-        qs.convex_rectangle(width, height, kerf=kerf, leadin=4, conv=1, lines=lines)
+        qs.convex_rectangle(width, height, kerf=kerf, leadin=leadin, conv=1, lines=lines)
         self._postamble(lines)
         return lines, None
 
     def _lifting_lug(self):
-        lines, kerf, internal_kerf, smart_hole = self._common_params()
+        lines, kerf, internal_kerf, smart_hole, leadin = self._common_params()
         w1 = self.main_window.id4_dbl_w1.value()
         d1 = self.main_window.id4_dbl_d1.value()
         h1 = self.main_window.id4_dbl_h1.value()
@@ -172,21 +174,21 @@ class ShapeGeneratorService:
         lines, error_msg = qs.lifting_lug(w1, d1, h1, h2, d2, rb, kerf=kerf,
                        internal_kerf=internal_kerf, smarthole=smart_hole,
                        separation=separation, cutting_pair=pair,
-                       leadin=4, conv=1, lines=lines)
+                       leadin=leadin, conv=1, lines=lines)
         self._postamble(lines)
         return lines, error_msg
 
     def _u_lug(self):
-        lines, kerf, _, _ = self._common_params()
+        lines, kerf, _, _, leadin = self._common_params()
         w1 = self.main_window.id5_dbl_w1.value()
         w2 = self.main_window.id5_dbl_w2.value()
         h = self.main_window.id5_dbl_h.value()
-        qs.u_lug(w1, w2, h, kerf=kerf, leadin=4, conv=1, lines=lines)
+        qs.u_lug(w1, w2, h, kerf=kerf, leadin=leadin, conv=1, lines=lines)
         self._postamble(lines)
         return lines, None
 
     def _pipe_flange(self):
-        lines, kerf, internal_kerf, smart_hole = self._common_params()
+        lines, kerf, internal_kerf, smart_hole, leadin = self._common_params()
         od = self.main_window.id6_dbl_od.value()
         pcd = self.main_window.id6_dbl_pcd.value()
         holes = self.main_window.id6_int_holes.value()
@@ -195,22 +197,22 @@ class ShapeGeneratorService:
         id_ = self.main_window.id6_dbl_id.value()
         qs.pipe_flange(od, pcd, holes, hd, hole_type, id_,
                        kerf=kerf, internal_kerf=internal_kerf,
-                       smarthole=smart_hole, leadin=4, conv=1, lines=lines)
+                       smarthole=smart_hole, leadin=leadin, conv=1, lines=lines)
         self._postamble(lines)
         return lines, None
 
     def _pipe_saddle(self):
-        lines, kerf, _, _ = self._common_params()
+        lines, kerf, _, _, leadin = self._common_params()
         w = self.main_window.id7_dbl_w.value()
         h = self.main_window.id7_dbl_h.value()
         pd = self.main_window.id7_dbl_pd.value()
         o = self.main_window.id7_dbl_o.value()
-        qs.pipe_saddle(w, h, pd, o, kerf=kerf, leadin=4, conv=1, lines=lines)
+        qs.pipe_saddle(w, h, pd, o, kerf=kerf, leadin=leadin, conv=1, lines=lines)
         self._postamble(lines)
         return lines, None
 
     def _exhaust_flange(self):
-        lines, kerf, internal_kerf, smart_hole = self._common_params()
+        lines, kerf, internal_kerf, smart_hole, leadin = self._common_params()
         id_ = self.main_window.id8_dbl_id.value()
         wt = self.main_window.id8_dbl_wt.value()
         pcd = self.main_window.id8_dbl_pcd.value()
@@ -219,12 +221,12 @@ class ShapeGeneratorService:
         nb = self.main_window.id8_int_nb.value()
         qs.exhaust_flange(id_, wt, pcd, bd, sw, nb,
                           kerf=kerf, internal_kerf=internal_kerf,
-                          smarthole=smart_hole, leadin=4, conv=1, lines=lines)
+                          smarthole=smart_hole, leadin=leadin, conv=1, lines=lines)
         self._postamble(lines)
         return lines, None
 
     def _n_square(self):
-        lines, kerf, internal_kerf, smart_hole = self._common_params()
+        lines, kerf, internal_kerf, smart_hole, leadin = self._common_params()
         w = self.main_window.id9_dbl_w.value()
         h = self.main_window.id9_dbl_h.value()
         hhn = self.main_window.id9_int_hhn.value()
@@ -249,22 +251,22 @@ class ShapeGeneratorService:
         qs.n_square(w, h, hhn, hhs, vhn, vhs, hd, fr, ch_type,
                     kerf=kerf, internal_kerf=internal_kerf,
                     smarthole=smart_hole, ch_dim_dict=ch_dim_dict,
-                    leadin=4, conv=1, lines=lines)
+                    leadin=leadin, conv=1, lines=lines)
         self._postamble(lines)
         return lines, None
 
     def _l_gusset(self):
-        lines, kerf, _, _ = self._common_params()
+        lines, kerf, _, _, leadin = self._common_params()
         w = self.main_window.id10_dbl_w.value()
         h = self.main_window.id10_dbl_h.value()
         w1 = self.main_window.id10_dbl_w1.value()
         h1 = self.main_window.id10_dbl_h1.value()
-        qs.L_gusset(w, h, w1, h1, kerf=kerf, leadin=4, conv=1, lines=lines)
+        qs.L_gusset(w, h, w1, h1, kerf=kerf, leadin=leadin, conv=1, lines=lines)
         self._postamble(lines)
         return lines, None
 
     def _angle_gusset(self):
-        lines, kerf, _, _ = self._common_params()
+        lines, kerf, _, _, leadin = self._common_params()
         w = self.main_window.id11_dbl_w.value()
         h = self.main_window.id11_dbl_h.value()
         c1 = self.main_window.id11_dbl_c1.value()
@@ -275,25 +277,25 @@ class ShapeGeneratorService:
         yoffset = self.main_window.id11_dbl_yoffset.value()
         qs.angle_gusset(w, h, c1, c2, a, kerf=kerf, cutting_pair=pair,
                         xoffset=xoffset, yoffset=yoffset,
-                        leadin=4, conv=1, lines=lines)
+                        leadin=leadin, conv=1, lines=lines)
         self._postamble(lines)
         return lines, None
 
     def _truss_support(self):
-        lines, kerf, _, _ = self._common_params()
+        lines, kerf, _, _, leadin = self._common_params()
         w = self.main_window.id12_dbl_w.value()
         h = self.main_window.id12_dbl_h.value()
         w1 = self.main_window.id12_dbl_w1.value()
         h1 = self.main_window.id12_dbl_h1.value()
-        qs.truss_support(w, h, w1, h1, kerf=kerf, leadin=4, conv=1, lines=lines)
+        qs.truss_support(w, h, w1, h1, kerf=kerf, leadin=leadin, conv=1, lines=lines)
         self._postamble(lines)
         return lines, None
 
     def _web_stiffener(self):
-        lines, kerf, _, _ = self._common_params()
+        lines, kerf, _, _, leadin = self._common_params()
         w = self.main_window.id13_dbl_w.value()
         h = self.main_window.id13_dbl_h.value()
         c = self.main_window.id13_dbl_c.value()
-        qs.web_stiffener(w, h, c, kerf=kerf, leadin=4, conv=1, lines=lines)
+        qs.web_stiffener(w, h, c, kerf=kerf, leadin=leadin, conv=1, lines=lines)
         self._postamble(lines)
         return lines, None
