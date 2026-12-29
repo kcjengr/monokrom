@@ -657,7 +657,7 @@ def exhaust_flange(id, wt, pcd, bd, sw, nb, kerf, internal_kerf, smarthole, lead
             start_cut(lines)
             lines.append(f"G1 X{x+(bd/2)-ikh}\n")
             lines.append("M67 E3 Q60\n")
-            lines.append(f"G3 I{-(bd/2)-ikh}")
+            lines.append(f"G3 I{-(bd/2)-ikh}\n")
             lines.append("M67 E3 Q100\n")
             stop_cut(lines)
             return

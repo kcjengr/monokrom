@@ -197,6 +197,10 @@ class TestExhaustFlange:
         gcode = "".join(lines_list)
         # Circle path uses M67 E3 Q60/Q100 commands
         assert "M67" in gcode
+        # The G3 arc and the following M67 must be separate, terminated lines.
+        assert any(line.startswith("G3 I") and line.endswith("\n")
+                   for line in lines_list)
+        assert not any("G3" in line and "M67" in line for line in lines_list)
 
     def test_exhaust_flange_has_center_hole(self, lines_list):
         exhaust_flange(id=100, wt=20, pcd=80, bd=10, sw=15, nb=3,

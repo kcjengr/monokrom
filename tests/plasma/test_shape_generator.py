@@ -544,6 +544,23 @@ class TestShapeGeneratorUnitAwareness:
             assert recorded[0][1] == pytest.approx(4.0 / 25.4)
 
 
+class TestShapeGeneratorLineTermination:
+    @patch("qtpyvcp.utilities.info.Info")
+    def test_all_generated_lines_end_with_newline(self, mock_info):
+        mock_info.return_value.getIsMachineMetric.return_value = True
+        from monokrom.plasma.shape_generator import ShapeGeneratorService
+        service = ShapeGeneratorService(_make_mock_mainwindow())
+        for index in range(14):
+            lines, error = service.generate(index)
+            assert error is None
+            for line in lines:
+                assert line.endswith("\n"), (index, repr(line))
+                if line.count("\n") > 1:
+                    # The magic-material header is deliberately two lines in
+                    # one string: ";\n;begin material setup\n".
+                    assert line == ";\n;begin material setup\n", (index, repr(line))
+
+
 class TestShapeGeneratorServiceDonut:
     """Tests for donut via ShapeGeneratorService."""
 
