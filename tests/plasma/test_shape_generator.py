@@ -34,10 +34,38 @@ class MockComboWidget:
         return self._text
 
 
+class MockLabel:
+    """Mock a Qt label with .text()."""
+
+    def __init__(self, text=""):
+        self._text = text
+
+    def text(self):
+        return self._text
+
+
+class MockFilterService:
+    """Mock process filter service exposing a selected material code."""
+
+    def __init__(self, code="ms"):
+        self.code = code
+
+    def get_current_cut(self):
+        if self.code is None:
+            return []
+        material = type("Material", (), {"code": self.code})()
+        cut = type("Cut", (), {"material": material})()
+        return [cut]
+
+
 def _make_mock_mainwindow(overrides=None):
     """Build a mock MainWindow-like object with all required widgets."""
     mw = MagicMock()
     defaults = {
+        "param_name": MockLabel("Test Process"),
+        "thc_enabled": MockCheckWidget(False),
+        "_material_thickness": 3.0,
+        "process_filter_service": MockFilterService("ms"),
         "param_kerfwidth": MockValueWidget(2),
         "quickshape_internal_kerf": MockValueWidget(0),
         "chkb_hole_detect_enable": MockCheckWidget(False),
@@ -381,6 +409,64 @@ class TestShapeGeneratorServiceRectangle:
         service = ShapeGeneratorService(mw)
         lines, error = service.generate(1)
         assert error is None
+
+
+class TestShapeGeneratorMagicMaterialContract:
+    """Tests for the magic-material values emitted by ShapeGeneratorService."""
+
+    @staticmethod
+    def _fields(lines):
+        import re
+        line = next(line for line in lines if "(o=" in line)
+        match = re.search(r"\(([^()]*)\)", line)
+        return {
+            key: value
+            for key, value in (
+                item.strip().split("=", 1) for item in match.group(1).split(",")
+            )
+        }
+
+    @patch("qtpyvcp.utilities.info.Info")
+    def test_uses_process_name_thickness_and_material_code(self, mock_info):
+        mock_info.return_value.getIsMachineMetric.return_value = True
+        from monokrom.plasma.shape_generator import ShapeGeneratorService
+        lines, error = ShapeGeneratorService(_make_mock_mainwindow()).generate(0)
+        assert error is None
+        fields = self._fields(lines)
+        assert fields["na"] == "Test Process"
+        assert fields["mc"] == "ms"
+        assert fields["mt"] == "3"
+        assert fields["th"] == "0"
+        assert "cm" not in fields
+        assert "gp" not in fields
+
+    @patch("qtpyvcp.utilities.info.Info")
+    def test_thc_enabled_sets_thc_flag(self, mock_info):
+        mock_info.return_value.getIsMachineMetric.return_value = True
+        from monokrom.plasma.shape_generator import ShapeGeneratorService
+        mw = _make_mock_mainwindow({"thc_enabled": MockCheckWidget(True)})
+        lines, error = ShapeGeneratorService(mw).generate(0)
+        assert error is None
+        assert self._fields(lines)["th"] == "1"
+
+    @patch("qtpyvcp.utilities.info.Info")
+    def test_missing_material_code_omits_mc(self, mock_info):
+        mock_info.return_value.getIsMachineMetric.return_value = True
+        from monokrom.plasma.shape_generator import ShapeGeneratorService
+        mw = _make_mock_mainwindow(
+            {"process_filter_service": MockFilterService(None)})
+        lines, error = ShapeGeneratorService(mw).generate(0)
+        assert error is None
+        assert "mc" not in self._fields(lines)
+
+    @patch("qtpyvcp.utilities.info.Info")
+    def test_none_process_name_omits_na(self, mock_info):
+        mock_info.return_value.getIsMachineMetric.return_value = True
+        from monokrom.plasma.shape_generator import ShapeGeneratorService
+        mw = _make_mock_mainwindow({"param_name": MockLabel("NONE")})
+        lines, error = ShapeGeneratorService(mw).generate(0)
+        assert error is None
+        assert "na" not in self._fields(lines)
 
 
 class TestShapeGeneratorServiceDonut:

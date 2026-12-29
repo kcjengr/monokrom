@@ -1,3 +1,4 @@
+import re
 from math import cos, sin, atan, atan2, asin, acos, degrees, radians, sqrt, hypot, pi
 from qtpyvcp.utilities import logger
 LOG = logger.getLogger('qtpyvcp.' + __name__)
@@ -40,12 +41,43 @@ def postamble(lines):
     lines.append(';end post-amble\n')
     lines.append(' M30 (end program)\n')
 
-def magic_material(kw, ph, pd, ch, fr, mt, th=0, ca=0, cv=0, pe=0, gp=0, cm=0, jh=0, jd=0, lines=None):
+def _clean_tag_value(value):
+    """Remove comment-breaking characters from magic-material tag values."""
+    cleaned = re.sub(r"[,()\r\n]", " ", str(value))
+    return " ".join(cleaned.split())
+
+
+def magic_material(kw, ph, pd, ch, fr, mt, th=0, ca=0, cv=0, pe=0,
+                   jh=0, jd=0, na=None, mc=None, lines=None):
     if lines is None:
         lines = []
 
+    fields = [
+        "o=0",
+        f"kw={kw}",
+        f"ph={ph}",
+        f"pd={pd}",
+        f"ch={ch}",
+        f"fr={fr}",
+        f"mt={mt:g}",
+        f"th={th:.0f}",
+        f"ca={ca:.0f}",
+        f"cv={cv:.0f}",
+        f"pe={pe}",
+        f"jh={jh}",
+        f"jd={jd}",
+    ]
+    if na is not None:
+        clean_na = _clean_tag_value(na)
+        if clean_na:
+            fields.append(f"na={clean_na}")
+    if mc is not None:
+        clean_mc = _clean_tag_value(mc)
+        if clean_mc:
+            fields.append(f"mc={clean_mc}")
+
     lines.append(';\n;begin material setup\n')
-    lines.append(f" (o=0, kw={kw}, ph={ph}, pd={pd}, ch={ch}, fr={fr}, mt={mt}, th={th:.0f}, ca={ca:.0f}, cv={cv:.0f}, pe={pe}, gp={gp}, cm={cm:.0f}, jh={jh}, jd={jd})\n")
+    lines.append(f" ({', '.join(fields)})\n")
     lines.append(' F#<_hal[plasmac.cut-feed-rate]>\n')
     lines.append(';end material setup\n')
     return lines, None

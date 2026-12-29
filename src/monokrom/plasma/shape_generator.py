@@ -50,6 +50,37 @@ class ShapeGeneratorService:
 
     # -- Shared helpers -------------------------------------------------------
 
+    @staticmethod
+    def _widget_text(widget):
+        if widget is None:
+            return ""
+        text_method = getattr(widget, "text", None)
+        if callable(text_method):
+            return str(text_method())
+        if isinstance(widget, str):
+            return widget
+        return ""
+
+    @staticmethod
+    def _current_material_code(mw):
+        service = getattr(mw, "process_filter_service", None)
+        getter = getattr(service, "get_current_cut", None)
+        if not callable(getter):
+            return None
+        try:
+            cuts = getter()
+        except Exception:
+            return None
+        if not cuts:
+            return None
+        try:
+            code = cuts[0].material.code
+        except (AttributeError, IndexError, TypeError):
+            return None
+        if isinstance(code, str) and code.strip():
+            return code.strip()
+        return None
+
     def _common_params(self):
         """Return shared parameters used by all shapes."""
         mw = self.main_window
@@ -60,18 +91,30 @@ class ShapeGeneratorService:
         internal_kerf = mw.quickshape_internal_kerf.value()
         smart_hole = mw.chkb_hole_detect_enable.isChecked()
         INFO = Info()
-        qs.preamble(lines, metric=INFO.getIsMachineMetric())
+        metric = INFO.getIsMachineMetric()
+        thickness = getattr(mw, "_material_thickness", 0) or 1
+        thc_widget = getattr(mw, "thc_enabled", None)
+        thc_on = 1 if (thc_widget is not None and thc_widget.isChecked()) else 0
+        raw_name = self._widget_text(getattr(mw, "param_name", None)).strip()
+        process_name = None if raw_name.upper() in ("", "NONE") else raw_name
+        material_code = self._current_material_code(mw)
+
+        qs.preamble(lines, metric=metric)
         qs.magic_material(
             kw=kerf,
             ph=mw.param_pierceheight.value(),
             pd=mw.param_piercedelay.value(),
             ch=mw.param_cutheight.value(),
             fr=mw.param_cutfeedrate.value(),
-            mt=1, th=0,
+            mt=thickness,
+            th=thc_on,
             ca=mw.param_cutamps.value(),
             cv=mw.param_cutvolts.value(),
             pe=mw.param_pauseatend.value(),
-            gp=0, cm=0, jh=0, jd=0,
+            jh=0,
+            jd=0,
+            na=process_name,
+            mc=material_code,
             lines=lines,
         )
         return lines, kerf, internal_kerf, smart_hole

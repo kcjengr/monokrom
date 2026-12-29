@@ -116,6 +116,18 @@ class TestPostamble:
         assert len(lines_list) == 10
 
 
+def _parse_magic_comment(line):
+    """Parse the ``(o=0, key=value, ...)`` magic material comment."""
+    import re
+    match = re.search(r"\(([^()]*)\)", line)
+    assert match is not None, line
+    fields = {}
+    for item in match.group(1).split(","):
+        key, value = item.strip().split("=", 1)
+        fields[key] = value
+    return fields
+
+
 class TestMagicMaterial:
     """Tests for magic_material() function."""
 
@@ -135,6 +147,47 @@ class TestMagicMaterial:
     def test_magic_material_line_count(self, lines_list):
         magic_material(kw=0.1, ph=1.0, pd=2.0, ch=0.5, fr=100, mt=1, lines=lines_list)
         assert len(lines_list) == 4
+
+    def test_magic_material_preprocessor_contract_keys(self, lines_list):
+        magic_material(
+            kw=2, ph=5, pd=0.5, ch=1.5, fr=900, mt=3, th=1,
+            ca=80, cv=40, pe=0, jh=0, jd=0,
+            na="Test Process", mc="ms", lines=lines_list,
+        )
+        line = lines_list[1]
+        fields = _parse_magic_comment(line)
+        assert list(fields) == [
+            "o", "kw", "ph", "pd", "ch", "fr", "mt", "th",
+            "ca", "cv", "pe", "jh", "jd", "na", "mc",
+        ]
+        assert fields["o"] == "0"
+        assert fields["kw"] == "2"
+        assert fields["ph"] == "5"
+        assert fields["pd"] == "0.5"
+        assert fields["ch"] == "1.5"
+        assert fields["fr"] == "900"
+        assert fields["mt"] == "3"
+        assert fields["th"] == "1"
+        assert fields["ca"] == "80"
+        assert fields["cv"] == "40"
+        assert fields["na"] == "Test Process"
+        assert fields["mc"] == "ms"
+        assert "cm=" not in line
+        assert "gp=" not in line
+
+    def test_magic_material_sanitizes_process_name(self, lines_list):
+        magic_material(
+            kw=2, ph=5, pd=0.5, ch=1.5, fr=900, mt=1,
+            na="Mild Steel, 2mm (108V)", lines=lines_list,
+        )
+        fields = _parse_magic_comment(lines_list[1])
+        assert fields["na"] == "Mild Steel 2mm 108V"
+
+    def test_magic_material_omits_optional_tags_when_none(self, lines_list):
+        magic_material(kw=2, ph=5, pd=0.5, ch=1.5, fr=900, mt=1, lines=lines_list)
+        fields = _parse_magic_comment(lines_list[1])
+        assert "na" not in fields
+        assert "mc" not in fields
 
 
 class TestRef:
