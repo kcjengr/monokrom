@@ -743,11 +743,12 @@ class TestProcessFilterParamUpdateFromFilters:
         parent = MockMainWindow()
         parent._plasma_plugin = MockPlasmaPlugin(
             cuts=[
-                MockCutObject(name="Cut 1", cut_id=1, thickness=10.0, materialid=5),
-                MockCutObject(name="Cut 2", cut_id=2, thickness=20.0, materialid=10),
+                MockCutObject(name="Cut 1", cut_id=1, tool_number=2, thickness=10.0, materialid=5),
+                MockCutObject(name="Cut 2", cut_id=2, tool_number=3, thickness=20.0, materialid=10),
             ]
         )
-        parent.filter_cutchart_id = 2
+        # The selected cut is known by its tool number, not by its database id
+        parent.filter_cutchart_id = 3
         service = ProcessFilterService(parent)
 
         # Set filter values

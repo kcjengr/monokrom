@@ -80,7 +80,7 @@ class ProcessFilterService:
                     item = QListWidgetItem(nm.name)
                     item.setData(Qt.UserRole, nm.id)
                     parent.filter_sub_list.addItem(item)
-                    if nm.id == parent.filter_cutchart_id:
+                    if nm.tool_number == parent.filter_cutchart_id:
                         select_row = parent.filter_sub_list.row(item)
                     parent.filter_sub_list.setCurrentRow(
                         select_row, QItemSelectionModel.ClearAndSelect)

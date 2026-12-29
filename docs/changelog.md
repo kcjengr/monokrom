@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and G91 is never left active.
 - Frame Job says on screen why it did not start: no cuts in the active work offset, a framing
   feed of 0, or an outline past the machine limits.
+- The screen selects the cut process that the program asks for with its tool number. When several
+  processes shared the same material, thickness and other filters, it selected the first of them.
 - The sim configs start on LinuxCNC 2.10, which has no `iocontrol.0.lube` pin.
 - The mill sim config starts: its display program is `monokrom_mill`.
 - The mill screen no longer asks for a stylesheet that does not exist.

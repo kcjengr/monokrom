@@ -529,8 +529,9 @@ class MainWindow(VCPMainWindow):
 
     def cutchart_pin_update(self, value):
         LOG.debug(f"Cutchart_ID Pin = {value}")
-        self.filter_cutchart_id = value
         try:
+            # The INI file gives the number as text, the pin as a number.
+            value = self.filter_cutchart_id = int(value)
             # Get the cutchart record based on the pin value.
             cut = self._plasma_plugin.tool_id(value)[0]
         except Exception as e:
@@ -544,7 +545,9 @@ class MainWindow(VCPMainWindow):
                     getattr(cut, MainWindow.relationship_fld_map[k]).id
                 )
                 ui_fld.setCurrentIndex(new_index)
-            # check to see if there is a sub select required, if so select it
+            # Several processes can share all of these filters. Then none of the
+            # fields above changes, so the parameters have to be updated here.
+            self.param_update_from_filters()
 
             # All fields have been set, update any slave displays
             ui_fld = getattr(self, "param_name")
