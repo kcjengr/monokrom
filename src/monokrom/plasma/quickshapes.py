@@ -195,7 +195,6 @@ def donut(od, id, kerf, internal_kerf, smarthole, leadin=4, conv=1, lines=None):
     else:
         x = (id-internal_kerf)/2
     y = 0
-    preamble(lines)
     lines.append(f"G0 X{x - leadin} Y0\n")
     start_cut(lines)
     lines.append(f"G1 X{x} Y0\n")

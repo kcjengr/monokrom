@@ -491,6 +491,28 @@ class TestShapeGeneratorServiceDonut:
         lines, error = service.generate(2)
         assert error is None
 
+    @patch("qtpyvcp.utilities.info.Info")
+    def test_donut_has_single_preamble_metric(self, mock_info):
+        mock_info.return_value.getIsMachineMetric.return_value = True
+        from monokrom.plasma.shape_generator import ShapeGeneratorService
+        lines, error = ShapeGeneratorService(_make_mock_mainwindow()).generate(2)
+        assert error is None
+        text = "".join(lines)
+        assert text.count(";begin pre-amble") == 1
+        assert "G21" in text
+        assert "G20" not in text
+
+    @patch("qtpyvcp.utilities.info.Info")
+    def test_donut_has_single_preamble_inch(self, mock_info):
+        mock_info.return_value.getIsMachineMetric.return_value = False
+        from monokrom.plasma.shape_generator import ShapeGeneratorService
+        lines, error = ShapeGeneratorService(_make_mock_mainwindow()).generate(2)
+        assert error is None
+        text = "".join(lines)
+        assert text.count(";begin pre-amble") == 1
+        assert "G20" in text
+        assert "G21" not in text
+
 
 class TestShapeGeneratorServicePipeFlange:
     """Tests for pipe_flange via ShapeGeneratorService."""
