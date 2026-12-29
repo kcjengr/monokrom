@@ -9,13 +9,14 @@ development/test workflow. It describes the **`pyside6` branch**, which targets 
 - Python 3.10 or newer
 - PySide6
 - LinuxCNC 2.9.8 or newer for runtime testing
-- The `pyside6` branch of the QtPyVCP fork
+- The `monokrom-testing` branch of the QtPyVCP fork (the branch MonoKrom builds on;
+  it carries the plasma G-code preprocessor changes)
 - `qtsass` if you need to rebuild the stylesheet
 
 ```bash
 git clone https://github.com/kcjengr/qtpyvcp
 cd qtpyvcp
-git checkout pyside6
+git checkout monokrom-testing
 python3 -m pip install -e .
 ```
 

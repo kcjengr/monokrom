@@ -37,7 +37,9 @@
 - **OpenGL RHI is forced** with `QSG_RHI_BACKEND=opengl`; without it Qt 6 may try Vulkan/Metal
   and show a black screen on systems without those backends.
 - **QtPyVCP fork:**
-  - `pyside6` branch for current work
+  - `monokrom-testing` branch for current work (5 commits ahead of `pyside6`; includes the
+    plasma G-code preprocessor changes MonoKrom relies on)
+  - `pyside6` branch was the previous current base
   - `main` branch for legacy Debian 12 / PyQt5
   - `plasma_db` is **not** a current branch; remove references to it.
 - **LinuxCNC 2.9.8+** is the documented baseline in the install guides. Verify against the

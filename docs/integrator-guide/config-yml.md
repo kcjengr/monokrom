@@ -108,7 +108,8 @@ plasmaprocesses:
 ```
 
 This plugin provides the SQLite-backed plasma process database. It requires the forked
-qtpyvcp branch: `pyside6` for current Debian 13 work, or `main` for legacy Debian 12/PyQt5.
+qtpyvcp branch: `monokrom-testing` for current Debian 13 work, or `main` for legacy
+Debian 12/PyQt5.
 
 #### File Locations Plugin
 
