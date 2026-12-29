@@ -204,6 +204,14 @@ class MainWindow(VCPMainWindow):
         self.transformFrame.hide()
         self.grp_filter_sub_list.hide()
 
+        # -- Process parameter fields ----------------------------------------------
+        # The widest kerf in the cut charts is 5.08 mm. In inches the heights need
+        # a third decimal, a cut height can be 0.125.
+        self.param_kerfwidth.setMaximum(10)
+        if not INFO.getIsMachineMetric():
+            for field in (self.param_pierceheight, self.param_cutheight):
+                field.setDecimals(3)
+
         # -- Consumable offset bounds ---------------------------------------------
         margin = 10 * self.units_per_mm
         self.consumable_offset_x.setMinimum(self.min_x + margin)

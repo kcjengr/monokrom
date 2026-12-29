@@ -99,7 +99,7 @@ SLAT_TOP = -65.0
 |-----------|-------------|
 | `MODE` | Operating mode (0, 1, or 2) — see [Hardware Setup](hardware-setup.md) |
 | `DBOUNCE` | Enable built-in debounce (TRUE/FALSE) |
-| `MACHINE` | Plasma power source model name (for cut chart lookup) |
+| `MACHINE` | Plasma power source model name, exactly as in the process database, e.g. `HyperTherm 45` |
 | `PRESSURE` | Pressure units (psi, bar, or MPa) |
 | `DEFAULT_CUTCHART` | Default cut chart number |
 | `SLAT_TOP` | Z position of slat top (for height calculations) |
@@ -107,7 +107,7 @@ SLAT_TOP = -65.0
 | Parameter | Description |
 |-----------|-------------|
 | `DBOUNCE` | Enable built-in debounce (TRUE/FALSE) |
-| `MACHINE` | Plasma power source model name (for cut chart lookup) |
+| `MACHINE` | Plasma power source model name, exactly as in the process database, e.g. `HyperTherm 45` |
 | `PRESSURE` | Pressure units (psi, bar, or MPa) |
 | `DEFAULT_CUTCHART` | Default cut chart number |
 | `SLAT_TOP` | Z position of slat top (for height calculations) |

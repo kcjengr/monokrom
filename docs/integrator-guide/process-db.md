@@ -35,6 +35,13 @@ CREATE TABLE cuts (
 );
 ```
 
+## Units
+
+A cut process belongs to one unit system, mm or inch. Its kerf, heights and feed rates are in
+that unit, and it is offered on machines with the same `LINEAR_UNITS`. The values are used as they
+are, without conversion. The HyperTherm processes are in the database twice, once for inch and once
+for metric machines.
+
 ## Accessing the Database
 
 ### Via QtPyVCP Plugin
@@ -144,7 +151,7 @@ The process database supports filtering by any combination of fields:
 | Filter Field | Type | Example Values |
 |-------------|------|----------------|
 | Gas | Text | Air, Oxygen, Nitrogen |
-| Machine | Text | A120, Hypertherm 45, Hypertherm 85 |
+| Machine | Text | A120, HyperTherm 45, HyperTherm 85 |
 | Material | Text | Mild Steel, Stainless Steel, Aluminum |
 | Thickness | Real (float) | 1.0, 3.0, 6.0, 10.0, 12.0 |
 | Consumable | Text | Standard, Extended Life, HD |

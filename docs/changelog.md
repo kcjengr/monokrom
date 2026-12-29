@@ -52,6 +52,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   processes shared the same material, thickness and other filters, it selected the first of them.
 - The process set with `DEFAULT_CUTCHART` is active after the start, and the machine, distance and
   pressure filters keep the values of the INI file.
+- The HyperTherm 45, 65, 85 and 105 processes for inch machines are in inches. Their kerf, heights
+  and feed rates were in mm. The same processes are now there for metric machines too. An existing
+  config keeps its own `plasma_table.db`.
+- The cut and pierce heights have three decimals on inch machines.
+- The sample INI files name the HyperTherm 45 as the process database does.
 - The sim configs start on LinuxCNC 2.10, which has no `iocontrol.0.lube` pin.
 - The mill sim config starts: its display program is `monokrom_mill`.
 - The mill screen no longer asks for a stylesheet that does not exist.
