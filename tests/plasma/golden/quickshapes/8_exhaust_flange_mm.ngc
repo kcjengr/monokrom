@@ -1,0 +1,77 @@
+;begin pre-amble
+ G21 (units: metric)
+ G40 (cutter compensation: off)
+ G90 (distance mode: absolute)
+ M52 P1 (adaptive feed: on)
+ M65 P2 (enable THC)
+ M65 P3 (enable torch)
+ M68 E3 Q0 (velocity 100%)
+ G64 P0.025 Q0.025 (tracking tolerances: 0.025mm)
+;end pre-amble
+;
+;begin material setup
+ (o=0, kw=2, ph=5, pd=10, ch=20, fr=100, mt=3, th=0, ca=80, cv=40, pe=0, jh=0, jd=0, na=Test Process, mc=ms)
+ F#<_hal[plasmac.cut-feed-rate]>
+;end material setup
+G0 X46.0 Y0
+M3 $0 S1 (plasma start)
+G1 X49.0 Y0
+M67 E3 Q60
+G3 I-49.0
+M67 E3 Q100
+M5 $0 (plasma end)
+(Got to start of slot line 1)
+G0 X42.5 Y0.0
+M3 $0 S1 (plasma start)
+G1 X42.5 Y4.0
+M67 E3 Q60
+G1 X37.5 Y4.0
+G3 X37.5 Y-4.0 I-0.0 J-4.0
+G1 X42.5 Y-4.0
+G3 X42.5 Y4.0 I0.0 J4.0
+M67 E3 Q100
+M5 $0 (plasma end)
+(Got to start of slot line 1)
+G0 X-21.25 Y36.80608
+M3 $0 S1 (plasma start)
+G1 X-24.7141 Y34.80608
+M67 E3 Q60
+G1 X-22.2141 Y30.47595
+G3 X-15.2859 Y34.47595 I3.4641 J2.0
+G1 X-17.785898384862236 Y38.80607966083865
+G3 X-24.7141 Y34.80608 I-3.4641 J-2.0
+M67 E3 Q100
+M5 $0 (plasma end)
+(Got to start of slot line 1)
+G0 X-21.25 Y-36.80608
+M3 $0 S1 (plasma start)
+G1 X-17.7859 Y-38.80608
+M67 E3 Q60
+G1 X-15.2859 Y-34.47595
+G3 X-22.2141 Y-30.47595 I-3.4641 J2.0
+G1 X-24.714101615137746 Y-34.80607966083865
+G3 X-17.7859 Y-38.80608 I3.4641 J-2.0
+M67 E3 Q100
+M5 $0 (plasma end)
+G0 X35.5 Y61.4878
+M3 $0 S1 (plasma start)
+G1 X48.0 Y9.52628
+G2 X48.0 Y-9.52628 I-5.5 J-9.52628
+G1 X35.5 Y-61.4878
+G1 X-15.75 Y-46.33236
+G2 X-32.25 Y-36.80608 I-5.5 J9.52628
+G1 X-71.0 Y-0.0
+G1 X-32.25 Y36.80608
+G2 X-15.75 Y46.33236 I11.0 J-0.0
+G1 X35.5 Y61.4878
+M5 $0 (plasma end)
+;begin post-amble
+ G40 (cutter compensation: off)
+ G90 (distance mode: absolute)
+ M65 P2 (enable THC)
+ M65 P3 (enable torch)
+ M68 E3 Q0 (velocity 100%)
+ M5 $-1 (backup stop)
+ M159 P601 Q0 (Reset pierce mode to normal)
+;end post-amble
+ M30 (end program)

@@ -1,0 +1,32 @@
+;begin pre-amble
+ G20 (units: inch)
+ G40 (cutter compensation: off)
+ G90 (distance mode: absolute)
+ M52 P1 (adaptive feed: on)
+ M65 P2 (enable THC)
+ M65 P3 (enable torch)
+ M68 E3 Q0 (velocity 100%)
+ G64 P0.000984 Q0.000984 (tracking tolerances: 0.000984in)
+;end pre-amble
+;
+;begin material setup
+ (o=0, kw=2, ph=5, pd=10, ch=20, fr=100, mt=3, th=0, ca=80, cv=40, pe=0, jh=0, jd=0, na=Test Process, mc=ms)
+ F#<_hal[plasmac.cut-feed-rate]>
+;end material setup
+G0 X-1.0 Y-0.15748031496062992
+M3 $0 S1 (plasma start)
+G1 Y51.0
+G1 X101.0
+G1 Y-1.0
+G1 X-1.0
+M5 $0 (plasma end)
+;begin post-amble
+ G40 (cutter compensation: off)
+ G90 (distance mode: absolute)
+ M65 P2 (enable THC)
+ M65 P3 (enable torch)
+ M68 E3 Q0 (velocity 100%)
+ M5 $-1 (backup stop)
+ M159 P601 Q0 (Reset pierce mode to normal)
+;end post-amble
+ M30 (end program)

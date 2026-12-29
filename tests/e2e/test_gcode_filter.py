@@ -4,11 +4,14 @@ These tests load representative programs through the real LinuxCNC sim, so the
 configured ``[FILTER] plasma_gcode_preprocessor`` rewrites them before the
 interpreter sees them. They then run the filtered programs and assert that
 LinuxCNC accepted and executed the rewritten G-code (arcs, full-circle split,
-named-variable transforms and smart-hole replacement).
+named-variable transforms, smart-hole replacement and VCP-generated quickshapes).
 """
+
+import os
 
 import pytest
 import linuxcnc
+from PySide6.QtWidgets import QPushButton
 
 from .helpers import (
     click,
@@ -209,3 +212,66 @@ def test_filtered_smart_hole_executes(vcp, machine_on, nc_files):
     finally:
         vcp.chkb_hole_detect_enable.setChecked(was_checked)
         process_events(0.2)
+
+
+def test_vcp_generated_quickshape_runs(vcp, machine_on):
+    stat = machine_on
+    _reset_wcs(vcp)
+    try:
+        # Offset the WCS so the shape around (0, 0) stays well inside the
+        # machine travel limits (X/Y min is -2.001).
+        mdi_send(vcp, "G10 L2 P0 X200 Y200 R0")
+        process_events(0.2)
+
+        button = vcp.findChild(QPushButton, "btn_0")
+        assert button is not None
+        button.click()
+        process_events(0.05)
+        vcp.id0_dbl_diam.setValue(40)
+        process_events(0.05)
+
+        before = vcp.latest_real_file
+        click(vcp, "btn_qs_refresh")
+
+        def new_file():
+            path = vcp.latest_real_file
+            if path and path != before and os.path.exists(path):
+                return path
+            return None
+
+        path = wait_ui(new_file, timeout=10,
+                       message="no new quickshape file was generated")
+        assert path
+        _wait_loaded_filter_text(vcp, "#<blk_scale>")
+        _wait_loaded_filter_text(vcp, "o<loop> endwhile")
+        filtered = _editor_text(vcp)
+        assert filtered.count("G2 X[") >= 2
+        assert vcp.e2e_dialogs == []
+
+        click(vcp, "btnAutoState")
+        click(vcp, "btn_cycle_start")
+
+        def running():
+            stat.poll()
+            return stat.interp_state in (
+                linuxcnc.INTERP_READING,
+                linuxcnc.INTERP_WAITING,
+            )
+
+        wait_ui(running, timeout=10, message="generated shape did not start")
+
+        def done():
+            stat.poll()
+            return stat.interp_state == linuxcnc.INTERP_IDLE
+
+        wait_ui(done, timeout=25, message="generated shape did not finish")
+        assert stat.interpreter_errcode == 0, (
+            "interpreter rejected generated shape (errcode=%r):\n%s"
+            % (stat.interpreter_errcode, _editor_text(vcp))
+        )
+        stat.poll()
+        assert 100.0 <= stat.position[0] <= 300.0
+        assert 100.0 <= stat.position[1] <= 300.0
+        assert vcp.e2e_dialogs == []
+    finally:
+        _reset_wcs(vcp)
