@@ -227,11 +227,6 @@ class MainWindow(VCPMainWindow):
                 user_btn.setText(user_name)
                 user_btn.filename = user_action
 
-        # -- Locked filters -------------------------------------------------------
-        self.filter_machine.setCurrentText(self._machine)
-        self.filter_distance_system.setCurrentText(self._linear_setting)
-        self.filter_pressure_system.setCurrentText(self._pressure_setting)
-
     def _connect_signals(self):
         # -- Filter / process signals ---------------------------------------------
         self.btn_save_run_process.clicked.connect(self.update_cut)
@@ -345,11 +340,6 @@ class MainWindow(VCPMainWindow):
         # -- Material ID for gcode preprocessor -----------------------------------
         self.hal_material_id = comp.addPin("material-id", "u32", "io")
 
-        # -- Default cut chart load -----------------------------------------------
-        default_cut_chart = INFO.ini.find("PLASMAC", "DEFAULT_CUTCHART")
-        if default_cut_chart is not None:
-            self.cutchart_pin_update(default_cut_chart)
-
         # -- Find largest tool ID -------------------------------------------------
         tools = self._plasma_plugin.tool_list_for_lcnc()
         self.last_tool_num_assigned = -1
@@ -377,6 +367,16 @@ class MainWindow(VCPMainWindow):
 
         # -- Load filter data after all widgets are ready -------------------------
         self.load_plasma_ui_filter_data()
+
+        # -- Locked filters, once their lists are filled -------------------------
+        self.filter_machine.setCurrentText(self._machine)
+        self.filter_distance_system.setCurrentText(self._linear_setting)
+        self.filter_pressure_system.setCurrentText(self._pressure_setting)
+
+        # -- Default cut chart load -----------------------------------------------
+        default_cut_chart = INFO.ini.find("PLASMAC", "DEFAULT_CUTCHART")
+        if default_cut_chart is not None:
+            self.cutchart_pin_update(default_cut_chart)
 
     def on_exitAppBtn_clicked(self):
         from qtpy.QtWidgets import QApplication

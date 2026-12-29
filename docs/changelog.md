@@ -50,6 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   feed of 0, or an outline past the machine limits.
 - The screen selects the cut process that the program asks for with its tool number. When several
   processes shared the same material, thickness and other filters, it selected the first of them.
+- The process set with `DEFAULT_CUTCHART` is active after the start, and the machine, distance and
+  pressure filters keep the values of the INI file.
 - The sim configs start on LinuxCNC 2.10, which has no `iocontrol.0.lube` pin.
 - The mill sim config starts: its display program is `monokrom_mill`.
 - The mill screen no longer asks for a stylesheet that does not exist.
