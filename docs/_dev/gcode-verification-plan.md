@@ -1,7 +1,7 @@
 # G-code Verification & Preprocessor Plan
 
 **Date:** 2026-12-29
-**Status:** In progress
+**Status:** Phase 2 complete (2026-12-29)
 **Decision (2026-12-29):** QtPyVCP branch `monokrom-testing` is the version MonoKrom builds on.
 The five plasma filter commits stay on `monokrom-testing`; do not require a merge to `pyside6`
 for this work. Documentation/packaging references should point at `monokrom-testing`.
@@ -22,8 +22,8 @@ Related working docs: `known-issues.md`, `testing_plan.md`, `doc_plan.md`,
 | QtPyVCP relation | `monokrom-testing` is **5 commits ahead of `origin/pyside6`** (the 5 Plasma filter commits `c66ce556`..`4f168f13`) |
 | QtPyVCP target branch | **`monokrom-testing`** — confirmed 2026-12-29 as the version MonoKrom builds on; no merge to `pyside6` required for this work |
 | Installed package | editable install pointing at `/home/james/dev/qtpyvcp_pyside6` |
-| Unit tests | 365 passing (`python3 -m pytest -q tests/plasma`) |
-| Total collected | 430 = 365 unit + 65 e2e (skipped unless `--run-e2e`) |
+| Unit tests | 465 passing (`python3 -m pytest -q tests/plasma`) |
+| Total collected | 534 = 465 unit + 69 e2e (skipped unless `--run-e2e`) |
 | CI | Docs and release workflows only; **no test workflow** |
 | Local dirt | MonoKrom: modified `.gitignore`, staged deletion of `Supporting-Collateral/hw-configs/monokrom_plasma/.vcp_persistent_data.pickle`; QtPyVCP: untracked `opencode.json` |
 
@@ -206,6 +206,18 @@ Use these as assertions in tests:
 
 ### Phase 2 — Lock down MonoKrom G-code emission
 
+**Status: complete (2026-12-29).** Slice commits on `qt3d0-fixes-testing`:
+- `3809051` — G-01 magic material contract (`mc`, `na`, thickness, THC; remove `gp`/`cm`).
+- `0f454ac` — G-02 donut duplicate preamble removal.
+- `a624ea4` — G-03 unit-aware lead-in and `G64` tolerance.
+- `faeb254` — G-04 exhaust-flange G3 newline.
+- `0bb1bc7` — shared mocks, 14×2 contract/geometry tests, 28 golden files, and
+  `test_vcp_generated_quickshape_runs` headless e2e.
+
+Verified: `python3 -m pytest -q tests/plasma` → 465 passed;
+`./scripts/run-e2e.sh tests/e2e/test_gcode_filter.py` → 4 passed;
+`./scripts/run-e2e.sh tests/e2e/test_quickshapes.py` → 15 passed.
+
 Detailed build specification (source of truth for implementation; status tracked here as slices complete):
 
 #### 1. G-01 — Align `magic_material()` with the preprocessor
@@ -364,7 +376,7 @@ python3 -m pytest -q tests/plasma
 ### Phase 3 — Cross-repo integration and e2e
 
 - [x] Headless LinuxCNC validation test added (2026-12-29):
-  `tests/e2e/test_gcode_filter.py` (3 e2e tests, 3 passed) loads and executes programs through
+  `tests/e2e/test_gcode_filter.py` (4 e2e tests, 4 passed) loads and executes programs through
   the real LinuxCNC sim + `[FILTER] plasma_gcode_preprocessor` + VCP:
   - `test_filtered_arcs_and_full_circle_execute`: G2/G3 arcs and a full circle split into two
     halves run cleanly and finish at the expected position; filtered text shows array wrapper,
@@ -373,10 +385,13 @@ python3 -m pytest -q tests/plasma
     applied to named-variable moves and the machine reaches the transformed (20, 12).
   - `test_filtered_smart_hole_executes`: MonoKrom-style preamble/magic material/M3/G3/M5 program
     is rewritten to a smart hole and runs cleanly from (50, 50) to the hole around (0, 0).
+  - `test_vcp_generated_quickshape_runs`: a VCP-generated circle shape at WCS offset (200, 200)
+    passes through the filter, is split into half circles, and executes cleanly in LinuxCNC.
   All assert `interpreter_errcode == 0` and no VCP dialogs.
 - [ ] Fast in-process integration test (mock HAL + temp/in-memory DB) feeding generated quickshapes through the real preprocessor with hole detect on/off, mirror/flip/scale/tile on/off; assert output parses and preserves expected geometry/keywords.
 - [ ] Extend e2e:
-  - load/run a generated quickshape (or fixture) through the real filter; assert clean IDLE and expected final position (the transform/smart-hole tests cover the filter mechanics; a literal VCP-generated quickshape run is still missing);
+  - ~~load/run a generated quickshape through the real filter~~ (done:
+    `test_vcp_generated_quickshape_runs`);
   - numerical assertion of transformed coordinates/arc direction in `test_transform.py`, not just header variables (headless execution now covers coordinates and arc acceptance; transform UI test still only checks header);
   - cover hole detection on/off, Frame Job refusal/success, cut recovery, consumable change;
   - re-enable save test after fixing `KI-04`.
