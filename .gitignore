@@ -62,3 +62,21 @@ tests/e2e/artifacts/
 opencode.json
 
 .mypy.ini
+
+refactor.md
+
+probe-ux-issues.md
+
+*.pickle
+
+migrate-tool-issues.md
+
+installer_design.md
+
+ini-review.md
+
+hal_pins.txt
+
+doc_plan.md
+
+debug/not_tangetal.png
