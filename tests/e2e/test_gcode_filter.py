@@ -58,6 +58,10 @@ def test_filtered_arcs_and_full_circle_execute(vcp, machine_on, nc_files):
     filtered = editor_text(vcp)
     # The preprocessor wrapped the program and split the full circle in two.
     assert "#<array_columns>" in filtered
+    assert "G21" in filtered
+    assert "G20" not in filtered
+    assert "[#<_metric> + #<_imperial> / 25.4]" in filtered
+    assert "[#<_imperial> + #<_metric> * 25.4]" not in filtered
     assert "o<loop> endwhile" in filtered
     assert filtered.count("G2 X[") >= 2
     assert vcp.e2e_dialogs == []
@@ -169,6 +173,10 @@ def test_vcp_generated_quickshape_runs(vcp, machine_on):
         wait_loaded_filter_text(vcp, "#<blk_scale>")
         wait_loaded_filter_text(vcp, "o<loop> endwhile")
         filtered = editor_text(vcp)
+        assert "G21" in filtered
+        assert "G20" not in filtered
+        assert "G64 P0.025 Q0.025" in filtered
+        assert "G64 P0.000984" not in filtered
         assert filtered.count("G2 X[") >= 2
         assert vcp.e2e_dialogs == []
 

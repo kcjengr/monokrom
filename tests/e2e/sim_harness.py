@@ -7,12 +7,30 @@ import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 
+import yaml
+
 from .helpers import process_events, wait_until
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SIM_SOURCE = REPO_ROOT / "linuxcnc" / "configs" / "sim.monokrom"
 
 _INCH_FACTOR = 1.0 / 25.4
+# Metric-authored VCP settings with linear machine-unit values.
+_INCH_VCP_LINEAR_SETTINGS = {
+    "plasma_max_hole_size": 50.0,
+    "plasma_leadin_radius": 3.0,
+    "plasma_small_hole_threshold": 3.5,
+    "plasma_arc1_distance": 80.0,
+    "plasma_arc2_distance": 20.0,
+    "plasma_arc3_distance": 20.0,
+    "thc_safe_height": 25.0,
+    "probe_float_travel": 3.2,
+    "probe_height": 15.0,
+    "probe_skip_ihs": 0.0,
+    "probe_speed": 200.0,
+    "probe_setup_speed": 3000.0,
+    "arc_height_per_volt": 0.1,
+}
 _LINEAR_SECTION_KEYS = {
     "DISPLAY": {
         "DEFAULT_LINEAR_VELOCITY",
@@ -105,6 +123,19 @@ def _scale_linear_ini_values(text):
     return "".join(output)
 
 
+def _write_inch_vcp_settings(sim_dir):
+    """Override linear VCP defaults for the inch sim copy."""
+    path = sim_dir / "plasmac" / "custom_config.yml"
+    config = yaml.safe_load(path.read_text()) or {}
+    settings = config.setdefault("settings", {})
+    for name, metric_value in _INCH_VCP_LINEAR_SETTINGS.items():
+        settings[name] = {
+            "default_value": round(metric_value * _INCH_FACTOR, 6),
+            "persistent": True,
+        }
+    path.write_text(yaml.safe_dump(config, sort_keys=False))
+
+
 def prepare_sim_dir(root, units="mm"):
     """Create a throwaway copy of the sim config configured for *units*."""
     root = Path(root)
@@ -181,6 +212,7 @@ def prepare_sim_dir(root, units="mm"):
             "M52P1\n"
             "o<inch_startup> endsub\n"
         )
+        _write_inch_vcp_settings(sim_dir)
 
     ini.write_text(text)
     return sim_dir
