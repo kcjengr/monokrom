@@ -49,7 +49,7 @@ if [ "$#" -gt 0 ]; then
 fi
 
 status=0
-for file in tests/e2e/test_*.py; do
+while IFS= read -r file; do
     echo "=== $file"
     cleanup_stale_session
     if ! timeout -k 10 180 "${PYTEST[@]}" -q "$file"; then
@@ -57,5 +57,5 @@ for file in tests/e2e/test_*.py; do
         cleanup_stale_session
         timeout -k 10 180 "${PYTEST[@]}" -q "$file" || status=1
     fi
-done
+done < <(find tests/e2e -maxdepth 2 -name 'test_*.py' | sort)
 exit "$status"

@@ -13,9 +13,17 @@ import pytest
 import linuxcnc
 from PySide6.QtWidgets import QPushButton
 
+from .filter_helpers import (
+    editor_text,
+    load_and_run,
+    reset_wcs,
+    wait_hal_number,
+    wait_loaded_filter_text,
+    wait_position,
+    write_program,
+)
 from .helpers import (
     click,
-    hal_get,
     hal_wait,
     mdi_move_to,
     mdi_send,
@@ -26,94 +34,10 @@ from .helpers import (
 pytestmark = pytest.mark.e2e
 
 
-def _editor_text(vcp):
-    editor = vcp.gcode_editor
-    return editor.toPlainText() if hasattr(editor, "toPlainText") else editor.text()
-
-
-def _reset_wcs(vcp):
-    mdi_send(vcp, "G10 L2 P0 X0 Y0 R0")
-    mdi_send(vcp, "G54")
-    process_events(0.2)
-
-
-def _wait_hal_number(pin, expected, timeout=5):
-    def matches():
-        value = hal_get(pin)
-        if value is None:
-            return False
-        try:
-            return abs(float(value) - expected) < 1e-6
-        except ValueError:
-            return value == str(expected)
-
-    wait_ui(matches, timeout=timeout, message="%s never became %r" % (pin, expected))
-
-
-def _write(path, text):
-    path.write_text(text)
-    return path
-
-
-def _load(vcp, path):
-    click(vcp, "btn_load_newest")
-    wait_ui(
-        lambda: vcp.latest_real_file == str(path),
-        timeout=10,
-        message="newest file was not loaded",
-    )
-
-
-def _wait_loaded_filter_text(vcp, needle, timeout=10):
-    wait_ui(
-        lambda: needle in _editor_text(vcp),
-        timeout=timeout,
-        message="filtered program did not contain %r" % needle,
-    )
-
-
-def _load_and_run(vcp, stat, path, needle):
-    _load(vcp, path)
-    _wait_loaded_filter_text(vcp, needle)
-    click(vcp, "btnAutoState")
-    click(vcp, "btn_cycle_start")
-
-    def running():
-        stat.poll()
-        return stat.interp_state in (
-            linuxcnc.INTERP_READING,
-            linuxcnc.INTERP_WAITING,
-        )
-
-    wait_ui(running, timeout=10, message="filtered program did not start")
-
-    def done():
-        stat.poll()
-        return stat.interp_state == linuxcnc.INTERP_IDLE
-
-    wait_ui(done, timeout=25, message="filtered program did not finish")
-    assert stat.interpreter_errcode == 0, (
-        "interpreter rejected filtered program (errcode=%r):\n%s"
-        % (stat.interpreter_errcode, _editor_text(vcp))
-    )
-    assert vcp.e2e_dialogs == [], vcp.e2e_dialogs
-
-
-def _wait_position(stat, x, y, timeout=15):
-    def arrived():
-        stat.poll()
-        return (
-            abs(stat.position[0] - x) < 0.01
-            and abs(stat.position[1] - y) < 0.01
-        )
-
-    wait_ui(arrived, timeout=timeout, message="did not reach (%s, %s)" % (x, y))
-
-
 def test_filtered_arcs_and_full_circle_execute(vcp, machine_on, nc_files):
     stat = machine_on
-    _reset_wcs(vcp)
-    path = _write(
+    reset_wcs(vcp)
+    path = write_program(
         nc_files / "filter_arcs.ngc",
         ";begin pre-amble\n"
         "G21\nG90\nG40\n"
@@ -128,10 +52,10 @@ def test_filtered_arcs_and_full_circle_execute(vcp, machine_on, nc_files):
         "M30\n",
     )
 
-    _load_and_run(vcp, stat, path, "#<blk_scale>")
-    _wait_position(stat, 0.0, 0.0)
+    load_and_run(vcp, stat, path, "#<blk_scale>")
+    wait_position(stat, 0.0, 0.0)
 
-    filtered = _editor_text(vcp)
+    filtered = editor_text(vcp)
     # The preprocessor wrapped the program and split the full circle in two.
     assert "#<array_columns>" in filtered
     assert "o<loop> endwhile" in filtered
@@ -141,7 +65,7 @@ def test_filtered_arcs_and_full_circle_execute(vcp, machine_on, nc_files):
 
 def test_filtered_transform_executes_at_transformed_position(vcp, machine_on, nc_files):
     stat = machine_on
-    _reset_wcs(vcp)
+    reset_wcs(vcp)
 
     vcp.gcode_mirror.setChecked(True)
     vcp.gcode_flip.setChecked(True)
@@ -149,10 +73,10 @@ def test_filtered_transform_executes_at_transformed_position(vcp, machine_on, nc
     try:
         hal_wait("qtpyvcp.gcode-mirror.checked", "TRUE")
         hal_wait("qtpyvcp.gcode-flip.checked", "TRUE")
-        _wait_hal_number("qtpyvcp.gcode-scale.out", 2.0)
+        wait_hal_number("qtpyvcp.gcode-scale.out", 2.0)
 
         # With scale 2 and mirror + flip, (-10, -6) becomes (20, 12).
-        path = _write(
+        path = write_program(
             nc_files / "filter_transform.ngc",
             ";begin pre-amble\n"
             "G21\nG90\nG40\n"
@@ -163,11 +87,11 @@ def test_filtered_transform_executes_at_transformed_position(vcp, machine_on, nc
             "M30\n",
         )
 
-        _load_and_run(vcp, stat, path, "#<shape_mirror> = -1")
-        filtered = _editor_text(vcp)
+        load_and_run(vcp, stat, path, "#<shape_mirror> = -1")
+        filtered = editor_text(vcp)
         assert "#<shape_flip> = -1" in filtered
         assert "#<blk_scale> = 2" in filtered
-        _wait_position(stat, 20.0, 12.0)
+        wait_position(stat, 20.0, 12.0)
         assert vcp.e2e_dialogs == []
     finally:
         vcp.gcode_mirror.setChecked(False)
@@ -178,14 +102,14 @@ def test_filtered_transform_executes_at_transformed_position(vcp, machine_on, nc
 
 def test_filtered_smart_hole_executes(vcp, machine_on, nc_files):
     stat = machine_on
-    _reset_wcs(vcp)
+    reset_wcs(vcp)
     mdi_move_to(vcp, stat, 50, 50)
     was_checked = vcp.chkb_hole_detect_enable.isChecked()
     vcp.chkb_hole_detect_enable.setChecked(True)
     try:
         hal_wait("qtpyvcp.plasma-hole-detect-enable.checked", "TRUE")
 
-        path = _write(
+        path = write_program(
             nc_files / "filter_hole.ngc",
             ";begin pre-amble\n"
             "G21\nG90\nG40\n"
@@ -201,8 +125,8 @@ def test_filtered_smart_hole_executes(vcp, machine_on, nc_files):
             "M30\n",
         )
 
-        _load_and_run(vcp, stat, path, "(---- Smart Hole Start ----)")
-        assert "(---- Smart Hole End ----)" in _editor_text(vcp)
+        load_and_run(vcp, stat, path, "(---- Smart Hole Start ----)")
+        assert "(---- Smart Hole End ----)" in editor_text(vcp)
         # The machine started out at (50, 50); completing the generated hole
         # code must leave it on the hole around (0, 0).
         stat.poll()
@@ -216,7 +140,7 @@ def test_filtered_smart_hole_executes(vcp, machine_on, nc_files):
 
 def test_vcp_generated_quickshape_runs(vcp, machine_on):
     stat = machine_on
-    _reset_wcs(vcp)
+    reset_wcs(vcp)
     try:
         # Offset the WCS so the shape around (0, 0) stays well inside the
         # machine travel limits (X/Y min is -2.001).
@@ -242,9 +166,9 @@ def test_vcp_generated_quickshape_runs(vcp, machine_on):
         path = wait_ui(new_file, timeout=10,
                        message="no new quickshape file was generated")
         assert path
-        _wait_loaded_filter_text(vcp, "#<blk_scale>")
-        _wait_loaded_filter_text(vcp, "o<loop> endwhile")
-        filtered = _editor_text(vcp)
+        wait_loaded_filter_text(vcp, "#<blk_scale>")
+        wait_loaded_filter_text(vcp, "o<loop> endwhile")
+        filtered = editor_text(vcp)
         assert filtered.count("G2 X[") >= 2
         assert vcp.e2e_dialogs == []
 
@@ -267,11 +191,11 @@ def test_vcp_generated_quickshape_runs(vcp, machine_on):
         wait_ui(done, timeout=25, message="generated shape did not finish")
         assert stat.interpreter_errcode == 0, (
             "interpreter rejected generated shape (errcode=%r):\n%s"
-            % (stat.interpreter_errcode, _editor_text(vcp))
+            % (stat.interpreter_errcode, editor_text(vcp))
         )
         stat.poll()
         assert 100.0 <= stat.position[0] <= 300.0
         assert 100.0 <= stat.position[1] <= 300.0
         assert vcp.e2e_dialogs == []
     finally:
-        _reset_wcs(vcp)
+        reset_wcs(vcp)

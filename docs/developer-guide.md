@@ -241,12 +241,15 @@ xvfb-run -a python3 -m pytest -m e2e --run-e2e tests/e2e/test_smoke.py
 The harness copies the sim config to a temp directory, starts LinuxCNC headless
 (`DISPLAY = dummy`), and launches the VCP in-process against the same HAL/NML session. Because
 `VCPApplication` is itself a `QApplication`, these tests drive widgets with `QTest` and the
-helpers in `tests/e2e/helpers.py` rather than pytest-qt's `qtbot`.
+helpers in `tests/e2e/helpers.py` rather than pytest-qt's `qtbot`. The reusable sim/VCP launcher
+lives in `tests/e2e/sim_harness.py`; `tests/e2e/inch/` uses it with a copy of the sim configured
+for `LINEAR_UNITS = inch`.
 
 Coverage: startup and tab navigation, the HAL wiring contract, jog, machine power/estop/homing,
 the MDI panel and queue, MDI motion, cut-process filters and cutchart refresh, all 14 QuickShapes,
 program load/run/pause/abort, sheet alignment, user buttons, G-code load/reload, the transform
-panel (tiling, mirror, flip, scale, rotation), DRO/homed display state, and the exit button.
+panel (tiling, mirror, flip, scale, rotation), DRO/homed display state, the exit button, and
+filtered-program execution in both metric and inch sims.
 
 These tests are local-only by design: they are not run in CI. Without arguments the runner
 gives each file its own pytest process with a timeout, because a long-lived VCP session can
