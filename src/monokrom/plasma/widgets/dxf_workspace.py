@@ -138,7 +138,7 @@ class DxfWorkspace(QWidget):
         self.chk_lead_in = QCheckBox("Lead-in enabled")
         self.cmb_lead_in_type = QComboBox()
         for label, value in LEAD_IN_TYPES:
-            self.cmb_lead_in_type.addItem(label, value)
+            self.cmb_lead_in_type.addItem(label, value.value)
         self.spin_lead_in_length = _make_spin(self)
         self.spin_lead_in_radius = _make_spin(self)
         self.spin_lead_in_angle = _make_spin(self, maximum=180.0)
@@ -146,7 +146,7 @@ class DxfWorkspace(QWidget):
         self.chk_lead_out = QCheckBox("Lead-out enabled")
         self.cmb_lead_out_type = QComboBox()
         for label, value in LEAD_OUT_TYPES:
-            self.cmb_lead_out_type.addItem(label, value)
+            self.cmb_lead_out_type.addItem(label, value.value)
         self.spin_lead_out_length = _make_spin(self)
         self.spin_lead_out_radius = _make_spin(self)
         self.spin_lead_out_sweep = _make_spin(self, maximum=360.0)
@@ -199,7 +199,7 @@ class DxfWorkspace(QWidget):
             for label, value in (
                 LEAD_IN_TYPES if side == "in" else LEAD_OUT_TYPES
             ):
-                type_combo.addItem(label, value)
+                type_combo.addItem(label, value.value)
             controls["type"] = type_combo
             form.addRow("Type", type_combo)
             for field, maximum in (
@@ -329,15 +329,14 @@ class DxfWorkspace(QWidget):
             count_item = QTableWidgetItem(str(layer.entity_count))
             self.layer_table.setItem(row, 1, count_item)
             combo = QComboBox()
-            combo.addItem("Cut", Operation.CUT)
-            combo.addItem("Ignore", Operation.IGNORE)
+            combo.addItem("Cut", Operation.CUT.value)
+            combo.addItem("Ignore", Operation.IGNORE.value)
             op = self.state.effective_layer_operation(layer.name)
-            index = combo.findData(op)
+            index = combo.findData(op.value)
             combo.setCurrentIndex(index if index >= 0 else 0)
             combo.currentIndexChanged.connect(
-                lambda idx, layer_name=layer.name: self._on_layer_operation_changed(
-                    layer_name, idx
-                )
+                lambda idx, layer_name=layer.name, combo=combo:
+                    self._on_layer_operation_changed(layer_name, idx, combo)
             )
             self.layer_table.setCellWidget(row, 2, combo)
 
@@ -426,7 +425,8 @@ class DxfWorkspace(QWidget):
 
     @staticmethod
     def _set_combo_data(combo: QComboBox, value) -> None:
-        index = combo.findData(value)
+        data = value.value if hasattr(value, "value") else value
+        index = combo.findData(data)
         if index >= 0:
             combo.setCurrentIndex(index)
 
@@ -486,21 +486,30 @@ class DxfWorkspace(QWidget):
         super().showEvent(event)
         self._sync_process()
 
-    def _on_layer_operation_changed(self, layer_name: str, index: int) -> None:
+    def _on_layer_operation_changed(
+        self, layer_name: str, index: int, combo=None
+    ) -> None:
         if self._updating:
             return
-        combo = self.sender()
+        if combo is None:
+            combo = self.sender()
         if combo is None:
             return
         operation = combo.itemData(index)
         if operation is None:
             return
+        try:
+            operation = Operation(str(operation))
+        except ValueError:
+            return
         self.state.set_layer_operation(layer_name, operation)
         self._refresh_view_and_status()
 
     def _lead_settings_from_widgets(self) -> LeadSettings:
-        lead_in_type = self.cmb_lead_in_type.currentData() or LeadType.LINE_TANGENT
-        lead_out_type = self.cmb_lead_out_type.currentData() or LeadType.NONE
+        lead_in_data = self.cmb_lead_in_type.currentData()
+        lead_out_data = self.cmb_lead_out_type.currentData()
+        lead_in_type = LeadType(lead_in_data) if lead_in_data else LeadType.LINE_TANGENT
+        lead_out_type = LeadType(lead_out_data) if lead_out_data else LeadType.NONE
         return LeadSettings(
             lead_in_enabled=self.chk_lead_in.isChecked(),
             lead_in_type=lead_in_type,
@@ -524,9 +533,10 @@ class DxfWorkspace(QWidget):
 
     def _lead_override_from_controls(self, side: str) -> Optional[LeadOverride]:
         controls = self._override_controls[side]
+        type_data = controls["type"].currentData()
         override = LeadOverride(
             enabled=controls["enabled"].currentData(),
-            type=controls["type"].currentData(),
+            type=LeadType(type_data) if type_data is not None else None,
         )
         for field in ("length", "radius", "angle", "sweep"):
             if field not in controls:
