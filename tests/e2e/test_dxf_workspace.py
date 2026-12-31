@@ -1,12 +1,13 @@
 """DXF workspace end-to-end tests through the real VCP."""
 import os
+import re
 from pathlib import Path
 
 import ezdxf
 import pytest
 
-from monokrom.plasma.dxf.model import Operation
-from .helpers import process_events, wait_ui
+from .filter_helpers import editor_text, reset_wcs
+from .helpers import hal_wait, process_events, wait_ui
 
 pytestmark = pytest.mark.e2e
 
@@ -90,3 +91,38 @@ def test_dxf_workspace_generates_and_respects_layer_toggle(vcp, machine_on, tmp_
     workspace._undo()
     process_events(0.05)
     assert len(workspace.state.toolpath.cuts) == 3
+
+
+def test_dxf_smart_hole_keeps_compensated_size(vcp, machine_on, tmp_path):
+    """A compensated DXF hole must pass through smart holes at the right size."""
+    path = _write_dxf(tmp_path / "hole.dxf")
+    workspace = vcp.dxf_workspace
+    reset_wcs(vcp)
+    was_checked = vcp.chkb_hole_detect_enable.isChecked()
+    vcp.chkb_hole_detect_enable.setChecked(True)
+    try:
+        hal_wait("qtpyvcp.plasma-hole-detect-enable.checked", "TRUE")
+        kerf = workspace._current_process().kerf
+        workspace._load_dxf(str(path))
+        process_events(0.1)
+        before = vcp.latest_real_file
+        workspace._generate()
+
+        def filtered():
+            if vcp.latest_real_file == before:
+                return None
+            text = editor_text(vcp)
+            if "(---- Smart Hole Start ----)" in text:
+                return text
+            return None
+
+        text = wait_ui(filtered, timeout=10, message="DXF smart hole was not generated")
+        match = re.search(r"\(Hole Center x=50\.0 y=50\.0 r=([0-9.]+)", text)
+        assert match, text[:2000]
+        # Nominal hole radius is 10 mm; the smart-hole toolpath must be
+        # 10 - kerf/2, not 10 - kerf (which would be double compensation).
+        assert float(match.group(1)) == pytest.approx(10.0 - kerf / 2.0, abs=1e-3)
+        assert vcp.e2e_dialogs == []
+    finally:
+        vcp.chkb_hole_detect_enable.setChecked(was_checked)
+        process_events(0.2)
