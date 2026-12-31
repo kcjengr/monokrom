@@ -145,6 +145,7 @@ class ImportResult:
     model: Optional[DxfModel] = None
     requires_units: bool = False
     warnings: list[DxfWarning] = field(default_factory=list)
+    error: Optional[str] = None
 
 
 @dataclass
