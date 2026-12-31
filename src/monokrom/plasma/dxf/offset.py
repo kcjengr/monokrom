@@ -49,13 +49,15 @@ def offset_contour(
     collapses.
     """
     warnings: list[str] = []
-    if role is Role.OPEN or offset_distance <= 0.0:
+    if role is Role.OPEN:
         return list(segments), warnings
     if not segments:
         return None, ["Empty contour"]
 
     if len(segments) == 1 and isinstance(segments[0], Circle):
         circle = segments[0]
+        if offset_distance <= 0.0:
+            return [Circle(circle.center, circle.radius, ccw=(role is Role.HOLE))], warnings
         if role is Role.HOLE:
             new_radius = circle.radius - offset_distance
             ccw = True
@@ -75,6 +77,8 @@ def offset_contour(
     oriented = list(segments)
     if is_ccw != desired_ccw:
         oriented = reverse_segments(oriented)
+    if offset_distance <= 0.0:
+        return oriented, warnings
 
     offsets: list[Primitive] = []
     for segment in oriented:
