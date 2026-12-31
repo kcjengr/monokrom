@@ -168,6 +168,8 @@ class ToolpathCut:
     lead_in: Optional[Lead] = None
     lead_out: Optional[Lead] = None
     warnings: list[str] = field(default_factory=list)
+    depth: int = 0
+    contour_index: int = 0
 
 
 @dataclass
