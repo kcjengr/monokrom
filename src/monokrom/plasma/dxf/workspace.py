@@ -1,0 +1,403 @@
+"""Qt-free state controller for the DXF workspace."""
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+from typing import Optional
+
+from .gcode import emit_gcode
+from .importer import import_dxf
+from .model import (
+    Contour,
+    ContourOverride,
+    DxfModel,
+    DxfWarning,
+    ImportResult,
+    LeadOverride,
+    LeadSettings,
+    Operation,
+    ProcessSnapshot,
+    Role,
+    Toolpath,
+)
+from .pipeline import build_toolpath
+from .presets import Presets, load_presets, save_presets
+from .project import (
+    SidecarData,
+    load_sidecar,
+    save_sidecar,
+)
+from .serialize import lead_settings_to_dict, parse_operation
+from .settings import (
+    DEFAULT_CHAIN_MM,
+    DEFAULT_FLATTEN_MM,
+    default_generation_settings,
+    machine_unit_mm,
+)
+
+UNDO_LIMIT = 50
+
+
+class DxfWorkspaceState:
+    """Owns the imported model, overrides, settings, and generated toolpath."""
+
+    def __init__(self, presets_path: Optional[Path] = None) -> None:
+        self.model: Optional[DxfModel] = None
+        self.source_path: Optional[str] = None
+        self.process = ProcessSnapshot(metric=True, kerf=0.0)
+        self.settings = default_generation_settings(True)
+        self.layer_ops: dict[str, Operation] = {}
+        self.overrides: dict[str, ContourOverride] = {}
+        self.sidecar_data = SidecarData()
+        self.toolpath = Toolpath()
+        self.warnings: list[DxfWarning] = []
+        self.sidecar_warnings: list[str] = []
+        self.sidecar_error: Optional[str] = None
+        self.selected_contour_id: Optional[str] = None
+        self.presets_path = presets_path
+        self.presets = Presets()
+        self._undo_stack: list[tuple] = []
+        self._redo_stack: list[tuple] = []
+        presets, preset_warnings, error = load_presets(presets_path)
+        self.presets = presets
+        self._preset_warnings = preset_warnings
+        if error:
+            self.sidecar_warnings.append(error)
+
+    # -- Loading --------------------------------------------------------------
+
+    def load_file(
+        self,
+        path: str,
+        metric: bool,
+        source_units: Optional[str] = None,
+        process: Optional[ProcessSnapshot] = None,
+    ) -> ImportResult:
+        unit = machine_unit_mm(metric)
+        result = import_dxf(
+            path,
+            machine_metric=metric,
+            source_units=source_units,
+            flatten_tolerance=DEFAULT_FLATTEN_MM / unit,
+            chaining_tolerance=DEFAULT_CHAIN_MM / unit,
+        )
+        if result.requires_units or result.error or result.model is None:
+            return result
+
+        model = result.model
+        self.model = model
+        self.source_path = str(path)
+        self.settings = default_generation_settings(metric)
+        if self.process is None or process is not None:
+            self.process = process if process is not None else ProcessSnapshot(
+                metric=metric, kerf=0.0
+            )
+        else:
+            self.process = ProcessSnapshot(
+                metric=metric,
+                kerf=self.process.kerf,
+                process_name=self.process.process_name,
+                material_code=self.process.material_code,
+                pierce_height=self.process.pierce_height,
+                pierce_delay=self.process.pierce_delay,
+                cut_height=self.process.cut_height,
+                feed_rate=self.process.feed_rate,
+                thickness=self.process.thickness,
+                thc_on=self.process.thc_on,
+                cut_amps=self.process.cut_amps,
+                cut_volts=self.process.cut_volts,
+                pause_at_end=self.process.pause_at_end,
+            )
+
+        self._undo_stack.clear()
+        self._redo_stack.clear()
+        self.selected_contour_id = None
+        self.sidecar_warnings = list(self._preset_warnings)
+        self.sidecar_error = None
+
+        self.layer_ops = {layer.name: layer.operation for layer in model.layers}
+        if self.presets.lead_settings is not None:
+            self.settings.lead_settings = copy.deepcopy(self.presets.lead_settings)
+
+        sidecar, warnings, error = load_sidecar(str(path))
+        self.sidecar_warnings.extend(warnings)
+        if error:
+            self.sidecar_warnings.append(error)
+        self.sidecar_data = sidecar
+
+        if sidecar.lead_settings is not None:
+            self.settings.lead_settings = sidecar.lead_settings
+        for layer in model.layers:
+            preset_op = self.presets.operation_for(layer.name)
+            if preset_op is not None:
+                self.layer_ops[layer.name] = preset_op
+            raw = sidecar.layer_operations.get(layer.name)
+            if raw is not None:
+                parsed = parse_operation(raw)
+                if parsed is not None:
+                    self.layer_ops[layer.name] = parsed
+                else:
+                    self.sidecar_warnings.append(
+                        f"Unknown layer operation for '{layer.name}': {raw}"
+                    )
+
+        known_ids = {contour.id for contour in model.contours}
+        self.overrides = {}
+        for contour_id, override in sidecar.contours.items():
+            if contour_id in known_ids:
+                self.overrides[contour_id] = override
+            else:
+                self.sidecar_warnings.append(
+                    f"Orphaned sidecar override for contour {contour_id} was dropped"
+                )
+
+        self.regenerate()
+        return ImportResult(
+            model=model,
+            warnings=list(model.warnings) + list(self.sidecar_warnings),
+        )
+
+    # -- Derived state -------------------------------------------------------
+
+    @property
+    def metric(self) -> bool:
+        return bool(self.model.machine_metric) if self.model else self.process.metric
+
+    def contour(self, contour_id: Optional[str]) -> Optional[Contour]:
+        if self.model is None or contour_id is None:
+            return None
+        for contour in self.model.contours:
+            if contour.id == contour_id:
+                return contour
+        return None
+
+    def current_override(self, contour_id: str) -> ContourOverride:
+        return self.overrides.get(contour_id, ContourOverride())
+
+    def effective_layer_operation(self, layer_name: str) -> Operation:
+        return self.layer_ops.get(layer_name, Operation.CUT)
+
+    def all_warnings(self) -> list[DxfWarning]:
+        result = list(self.warnings)
+        if self.model is not None:
+            result = list(self.model.warnings) + result
+        for message in self.sidecar_warnings:
+            result.append(DxfWarning("sidecar", message))
+        return result
+
+    def undo_available(self) -> bool:
+        return bool(self._undo_stack)
+
+    def redo_available(self) -> bool:
+        return bool(self._redo_stack)
+
+    # -- Undo / persistence ---------------------------------------------------
+
+    def _snapshot(self):
+        return (
+            copy.deepcopy(self.layer_ops),
+            copy.deepcopy(self.overrides),
+            copy.deepcopy(self.settings),
+        )
+
+    def _push_undo(self) -> None:
+        if self.model is None:
+            return
+        self._undo_stack.append(self._snapshot())
+        if len(self._undo_stack) > UNDO_LIMIT:
+            self._undo_stack.pop(0)
+        self._redo_stack.clear()
+
+    def _restore(self, snapshot) -> None:
+        self.layer_ops, self.overrides, self.settings = snapshot
+        self.regenerate()
+        self._persist()
+
+    def undo(self) -> bool:
+        if not self._undo_stack:
+            return False
+        self._redo_stack.append(self._snapshot())
+        self._restore(self._undo_stack.pop())
+        return True
+
+    def redo(self) -> bool:
+        if not self._redo_stack:
+            return False
+        self._undo_stack.append(self._snapshot())
+        self._restore(self._redo_stack.pop())
+        return True
+
+    def _persist(self) -> Optional[str]:
+        if self.model is None or self.source_path is None:
+            return None
+        data = SidecarData(
+            source=self.model.source_path,
+            units=self.model.source_units,
+            kerf_width=self.process.kerf,
+            layer_operations={
+                name: op.value for name, op in self.layer_ops.items()
+            },
+            contours={
+                contour_id: override
+                for contour_id, override in self.overrides.items()
+                if not override.is_empty()
+            },
+            lead_settings=copy.deepcopy(self.settings.lead_settings),
+        )
+        error = save_sidecar(self.source_path, data)
+        self.sidecar_error = error
+        if error and error not in self.sidecar_warnings:
+            self.sidecar_warnings.append(error)
+        self.sidecar_data = data
+        return error
+
+    def _save_presets(self) -> None:
+        self.presets.layer_operations = {
+            name: op.value for name, op in self.layer_ops.items()
+        }
+        self.presets.lead_settings = copy.deepcopy(self.settings.lead_settings)
+        error = save_presets(self.presets, self.presets_path)
+        if error and error not in self.sidecar_warnings:
+            self.sidecar_warnings.append(error)
+
+    # -- Regeneration ---------------------------------------------------------
+
+    def regenerate(self) -> Toolpath:
+        if self.model is None:
+            self.toolpath = Toolpath()
+            self.warnings = []
+            return self.toolpath
+        for layer in self.model.layers:
+            layer.operation = self.layer_ops.get(layer.name, layer.operation)
+        for contour in self.model.contours:
+            contour.operation = self.layer_ops.get(contour.layer, contour.operation)
+        self.toolpath = build_toolpath(
+            self.model,
+            self.process,
+            self.settings,
+            overrides=self.overrides,
+        )
+        self.warnings = list(self.toolpath.warnings)
+        return self.toolpath
+
+    def generate_lines(self) -> list[str]:
+        self.regenerate()
+        return emit_gcode(self.toolpath, self.process)
+
+    # -- Mutations ------------------------------------------------------------
+
+    def set_process(
+        self, process: ProcessSnapshot, regenerate: bool = True
+    ) -> bool:
+        old = (
+            self.process.metric,
+            self.process.kerf,
+            self.process.thickness,
+        )
+        self.process = process
+        new = (process.metric, process.kerf, process.thickness)
+        changed = old != new
+        if regenerate and self.model is not None:
+            self.regenerate()
+        return changed
+
+    def set_layer_operation(self, layer_name: str, operation: Operation) -> None:
+        if self.model is None:
+            return
+        current = self.layer_ops.get(layer_name)
+        if current is operation:
+            return
+        self._push_undo()
+        self.layer_ops[layer_name] = operation
+        self.regenerate()
+        self._persist()
+        self._save_presets()
+
+    def update_override(self, contour_id: str, override: ContourOverride) -> None:
+        if self.model is None:
+            return
+        if override.is_empty():
+            if contour_id not in self.overrides:
+                return
+            self._push_undo()
+            self.overrides.pop(contour_id, None)
+        else:
+            self._push_undo()
+            self.overrides[contour_id] = override
+        self.regenerate()
+        self._persist()
+
+    def _mutate_override(self, contour_id: str, mutator) -> None:
+        override = copy.deepcopy(self.current_override(contour_id))
+        mutator(override)
+        self.update_override(contour_id, override)
+
+    def set_anchor(self, contour_id: str, fraction: float) -> None:
+        def mutate(override: ContourOverride) -> None:
+            override.anchor_fraction = max(0.0, min(0.999999, fraction % 1.0))
+
+        self._mutate_override(contour_id, mutate)
+        self.selected_contour_id = contour_id
+
+    def set_lead_override(
+        self, contour_id: str, which: str, lead_override: Optional[LeadOverride]
+    ) -> None:
+        def mutate(override: ContourOverride) -> None:
+            if which == "in":
+                override.lead_in = lead_override
+            else:
+                override.lead_out = lead_override
+
+        self._mutate_override(contour_id, mutate)
+
+    def reverse_contour(self, contour_id: str) -> None:
+        def mutate(override: ContourOverride) -> None:
+            override.reversed = not override.reversed
+
+        self._mutate_override(contour_id, mutate)
+
+    def flip_role(self, contour_id: str) -> None:
+        contour = self.contour(contour_id)
+        if contour is None or not contour.closed:
+            return
+        current = self.current_override(contour_id).role or contour.role
+        new_role = Role.HOLE if current is Role.OUTER else Role.OUTER
+
+        def mutate(override: ContourOverride) -> None:
+            override.role = new_role
+
+        self._mutate_override(contour_id, mutate)
+
+    def ignore_contour(self, contour_id: str, ignored: bool = True) -> None:
+        def mutate(override: ContourOverride) -> None:
+            override.ignored = ignored
+
+        self._mutate_override(contour_id, mutate)
+
+    def reset_contour(self, contour_id: str) -> None:
+        self.update_override(contour_id, ContourOverride())
+
+    def reset_all_leads(self) -> None:
+        if self.model is None:
+            return
+        self._push_undo()
+        for contour_id, override in list(self.overrides.items()):
+            override.anchor_fraction = None
+            override.lead_in = None
+            override.lead_out = None
+            if override.is_empty():
+                self.overrides.pop(contour_id, None)
+        self.regenerate()
+        self._persist()
+
+    def set_lead_settings(self, lead_settings: LeadSettings) -> None:
+        if self.model is None:
+            return
+        self._push_undo()
+        self.settings.lead_settings = copy.deepcopy(lead_settings)
+        self.regenerate()
+        self._persist()
+        self._save_presets()
+
+    def select_contour(self, contour_id: Optional[str]) -> None:
+        self.selected_contour_id = contour_id

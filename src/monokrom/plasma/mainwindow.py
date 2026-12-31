@@ -7,7 +7,13 @@ import linuxcnc
 ### Supports the @Slot decorator to solve property type issues.
 from PySide6.QtCore import Slot, QTimer
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QAbstractButton, QTableView, QMessageBox, QSizePolicy
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QTableView,
+    QMessageBox,
+    QSizePolicy,
+    QVBoxLayout,
+)
 import qtpyvcp
 from qtpyvcp.widgets.form_widgets.main_window import VCPMainWindow
 from qtpyvcp.plugins import getPlugin
@@ -29,6 +35,8 @@ from monokrom.plasma.mdi_panel import MdiPanelService
 from monokrom.plasma.shape_generator import ShapeGeneratorService
 from monokrom.plasma.file_ops import FileOpsService
 from monokrom.plasma.process_filter import ProcessFilterService
+from monokrom.plasma.dxf_service import DxfService
+from monokrom.plasma.widgets.dxf_workspace import DxfWorkspace
 from monokrom.common.widgets.recent_file_list_view import MkRecentFileListView
 
 # Part of debug tracing enablement under Eclipse/Pydev - leave.
@@ -125,6 +133,7 @@ class MainWindow(VCPMainWindow):
         self.sheet_align_service = SheetAlignmentService(self.hal)
         self.cut_recovery_service = CutRecoveryService(self.hal)
         self.shape_gen_service = ShapeGeneratorService(self)
+        self.dxf_service = DxfService(self)
         self.file_ops = FileOpsService(self)
         self._plasma_plugin = getPlugin("plasmaprocesses")
         self.process_filter_service = ProcessFilterService(self)
@@ -174,6 +183,15 @@ class MainWindow(VCPMainWindow):
         self.recent_files_dialog_widget = qtpyvcp.DIALOGS["recent_files"].findChild(
             MkRecentFileListView
         )
+
+        # -- DXF workspace --------------------------------------------------------
+        self.dxf_workspace = DxfWorkspace(self.dxf_workspace_container)
+        dxf_layout = self.dxf_workspace_container.layout()
+        if dxf_layout is None:
+            dxf_layout = QVBoxLayout(self.dxf_workspace_container)
+        dxf_layout.setContentsMargins(0, 0, 0, 0)
+        dxf_layout.addWidget(self.dxf_workspace)
+        self.dxf_workspace.bind_service(self.dxf_service)
 
         # -- Probe timer ----------------------------------------------------------
         self.probe_timer = QTimer()

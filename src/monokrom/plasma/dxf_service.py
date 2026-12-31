@@ -14,6 +14,7 @@ from .dxf.importer import (
     DEFAULT_FLATTEN_MM,
     import_dxf,
 )
+from .dxf.settings import default_generation_settings, machine_unit_mm
 from .dxf.model import (
     DxfModel,
     GenerationSettings,
@@ -25,28 +26,6 @@ from .dxf.model import (
 from .dxf.pipeline import build_toolpath
 
 LOG = getLogger(__name__)
-
-
-def machine_unit_mm(metric: bool) -> float:
-    return 1.0 if metric else 25.4
-
-
-def default_generation_settings(metric: bool) -> GenerationSettings:
-    unit = machine_unit_mm(metric)
-    lead_mm = 4.0 / unit
-    return GenerationSettings(
-        chaining_tolerance=DEFAULT_CHAIN_MM / unit,
-        flatten_tolerance=DEFAULT_FLATTEN_MM / unit,
-        collision_flatten_tolerance=DEFAULT_FLATTEN_MM / unit,
-        lead_settings=LeadSettings(
-            lead_in_enabled=True,
-            lead_in_length=lead_mm,
-            lead_in_radius=lead_mm,
-            lead_out_enabled=False,
-            lead_out_length=lead_mm,
-            lead_out_radius=lead_mm,
-        ),
-    )
 
 
 class DxfService:

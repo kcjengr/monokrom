@@ -20,6 +20,7 @@ from .model import (
     LayerInfo,
     Operation,
 )
+from .settings import DEFAULT_CHAIN_MM, DEFAULT_FLATTEN_MM
 
 # $INSUNITS code -> (canonical name, millimetres per unit)
 INSUNITS_TO_MM = {
@@ -69,10 +70,6 @@ IGNORED_ENTITY_TYPES = {
     "IMAGE",
     "WIPEOUT",
 }
-
-DEFAULT_FLATTEN_MM = 0.05
-DEFAULT_CHAIN_MM = 0.01
-
 
 @dataclass
 class _ConvertedEntity:

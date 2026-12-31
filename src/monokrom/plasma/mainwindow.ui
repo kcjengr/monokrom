@@ -10532,6 +10532,31 @@ ANTI-DIVE</string>
         </layout>
        </widget>
       </widget>
+      <widget class="QWidget" name="tab_dxf">
+       <attribute name="title">
+        <string>DXF</string>
+       </attribute>
+       <layout class="QVBoxLayout" name="verticalLayout_dxf">
+        <property name="spacing">
+         <number>0</number>
+        </property>
+        <property name="leftMargin">
+         <number>0</number>
+        </property>
+        <property name="topMargin">
+         <number>0</number>
+        </property>
+        <property name="rightMargin">
+         <number>0</number>
+        </property>
+        <property name="bottomMargin">
+         <number>0</number>
+        </property>
+        <item>
+         <widget class="QWidget" name="dxf_workspace_container"/>
+        </item>
+       </layout>
+      </widget>
      </widget>
     </item>
    </layout>

@@ -1,0 +1,169 @@
+"""Serialization helpers for DXF sidecar and global presets."""
+from __future__ import annotations
+
+from typing import Optional
+
+from .model import (
+    ContourOverride,
+    LeadOverride,
+    LeadSettings,
+    LeadType,
+    Operation,
+)
+
+
+def enum_value(value) -> Optional[str]:
+    if value is None:
+        return None
+    return value.value if hasattr(value, "value") else str(value)
+
+
+def parse_operation(value) -> Optional[Operation]:
+    if value is None:
+        return None
+    try:
+        return Operation(str(value))
+    except ValueError:
+        return None
+
+
+def parse_lead_type(value) -> Optional[LeadType]:
+    if value is None:
+        return None
+    try:
+        return LeadType(str(value))
+    except ValueError:
+        return None
+
+
+def lead_settings_to_dict(settings: LeadSettings) -> dict:
+    return {
+        "lead_in_enabled": settings.lead_in_enabled,
+        "lead_in_type": enum_value(settings.lead_in_type),
+        "lead_in_length": settings.lead_in_length,
+        "lead_in_radius": settings.lead_in_radius,
+        "lead_in_angle": settings.lead_in_angle,
+        "lead_in_sweep": settings.lead_in_sweep,
+        "lead_out_enabled": settings.lead_out_enabled,
+        "lead_out_type": enum_value(settings.lead_out_type),
+        "lead_out_length": settings.lead_out_length,
+        "lead_out_radius": settings.lead_out_radius,
+        "lead_out_sweep": settings.lead_out_sweep,
+        "overburn_length": settings.overburn_length,
+    }
+
+
+def lead_settings_from_dict(data: dict) -> LeadSettings:
+    if not isinstance(data, dict):
+        return LeadSettings()
+    defaults = LeadSettings()
+    lead_in_type = parse_lead_type(data.get("lead_in_type")) or defaults.lead_in_type
+    lead_out_type = parse_lead_type(data.get("lead_out_type")) or defaults.lead_out_type
+    return LeadSettings(
+        lead_in_enabled=bool(data.get("lead_in_enabled", defaults.lead_in_enabled)),
+        lead_in_type=lead_in_type,
+        lead_in_length=_float(data.get("lead_in_length"), defaults.lead_in_length),
+        lead_in_radius=_float(data.get("lead_in_radius"), defaults.lead_in_radius),
+        lead_in_angle=_float(data.get("lead_in_angle"), defaults.lead_in_angle),
+        lead_in_sweep=_float(data.get("lead_in_sweep"), defaults.lead_in_sweep),
+        lead_out_enabled=bool(data.get("lead_out_enabled", defaults.lead_out_enabled)),
+        lead_out_type=lead_out_type,
+        lead_out_length=_float(data.get("lead_out_length"), defaults.lead_out_length),
+        lead_out_radius=_float(data.get("lead_out_radius"), defaults.lead_out_radius),
+        lead_out_sweep=_float(data.get("lead_out_sweep"), defaults.lead_out_sweep),
+        overburn_length=_float(data.get("overburn_length"), defaults.overburn_length),
+    )
+
+
+def lead_override_to_dict(override: Optional[LeadOverride]) -> Optional[dict]:
+    if override is None or override.is_empty():
+        return None
+    return {
+        "enabled": override.enabled,
+        "type": enum_value(override.type),
+        "length": override.length,
+        "radius": override.radius,
+        "angle": override.angle,
+        "sweep": override.sweep,
+    }
+
+
+def lead_override_from_dict(data) -> Optional[LeadOverride]:
+    if not isinstance(data, dict):
+        return None
+    override = LeadOverride(
+        enabled=_bool_or_none(data.get("enabled")),
+        type=parse_lead_type(data.get("type")),
+        length=_float_or_none(data.get("length")),
+        radius=_float_or_none(data.get("radius")),
+        angle=_float_or_none(data.get("angle")),
+        sweep=_float_or_none(data.get("sweep")),
+    )
+    return None if override.is_empty() else override
+
+
+def override_to_dict(override: ContourOverride) -> dict:
+    result: dict = {}
+    if override.operation is not None:
+        result["operation"] = enum_value(override.operation)
+    if override.role is not None:
+        result["role"] = enum_value(override.role)
+    if override.reversed:
+        result["reversed"] = True
+    if override.ignored:
+        result["ignored"] = True
+    if override.anchor_fraction is not None:
+        result["anchor_fraction"] = override.anchor_fraction
+    lead_in = lead_override_to_dict(override.lead_in)
+    if lead_in is not None:
+        result["lead_in"] = lead_in
+    lead_out = lead_override_to_dict(override.lead_out)
+    if lead_out is not None:
+        result["lead_out"] = lead_out
+    return result
+
+
+def override_from_dict(data) -> Optional[ContourOverride]:
+    if not isinstance(data, dict):
+        return None
+    from .model import Role
+
+    role = None
+    raw_role = data.get("role")
+    if raw_role is not None:
+        try:
+            role = Role(str(raw_role))
+        except ValueError:
+            role = None
+    override = ContourOverride(
+        operation=parse_operation(data.get("operation")),
+        role=role,
+        reversed=bool(data.get("reversed", False)),
+        ignored=bool(data.get("ignored", False)),
+        anchor_fraction=_float_or_none(data.get("anchor_fraction")),
+        lead_in=lead_override_from_dict(data.get("lead_in")),
+        lead_out=lead_override_from_dict(data.get("lead_out")),
+    )
+    return None if override.is_empty() else override
+
+
+def _float(value, default: float) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _float_or_none(value) -> Optional[float]:
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _bool_or_none(value) -> Optional[bool]:
+    if value is None:
+        return None
+    return bool(value)
