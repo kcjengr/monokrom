@@ -58,7 +58,8 @@ def _clean_tag_value(value):
 
 
 def magic_material(kw, ph, pd, ch, fr, mt, th=0, ca=0, cv=0, pe=0,
-                   jh=0, jd=0, na=None, mc=None, lines=None):
+                   jh=0, jd=0, na=None, mc=None, kerf_compensated=False,
+                   lines=None):
     if lines is None:
         lines = []
 
@@ -85,6 +86,8 @@ def magic_material(kw, ph, pd, ch, fr, mt, th=0, ca=0, cv=0, pe=0,
         clean_mc = _clean_tag_value(mc)
         if clean_mc:
             fields.append(f"mc={clean_mc}")
+    if kerf_compensated:
+        fields.append("kcomp=1")
 
     lines.append(';\n;begin material setup\n')
     lines.append(f" ({', '.join(fields)})\n")
