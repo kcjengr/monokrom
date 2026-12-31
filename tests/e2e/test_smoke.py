@@ -15,6 +15,7 @@ TAB_WIDGETS = {
         "tab_conversational",
         "tab_settings",
         "tab_diagnostics",
+        "tab_dxf",
     ],
     "tabWidget_leftcolumn": ["tab_4", "tab_3"],
     "tabwidget_midcolumn": ["tab_run_monitor", "tab_jog"],
