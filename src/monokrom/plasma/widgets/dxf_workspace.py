@@ -110,18 +110,19 @@ class DxfWorkspace(QWidget):
 
     def _setup_placement_controls(self) -> None:
         self._placement_group = QButtonGroup(self)
-        self._placement_radios = {
-            PlacementMode.DXF_ORIGIN: self.rb_origin_dxf,
-            PlacementMode.BOTTOM_LEFT: self.rb_origin_bottom_left,
-            PlacementMode.BOTTOM_RIGHT: self.rb_origin_bottom_right,
-            PlacementMode.TOP_LEFT: self.rb_origin_top_left,
-            PlacementMode.TOP_RIGHT: self.rb_origin_top_right,
-            PlacementMode.CENTER: self.rb_origin_center,
-            PlacementMode.CUSTOM_OFFSET: self.rb_origin_custom,
+        self._placement_group.setExclusive(True)
+        self._placement_buttons = {
+            PlacementMode.DXF_ORIGIN: self.btn_origin_dxf,
+            PlacementMode.BOTTOM_LEFT: self.btn_origin_bottom_left,
+            PlacementMode.BOTTOM_RIGHT: self.btn_origin_bottom_right,
+            PlacementMode.TOP_LEFT: self.btn_origin_top_left,
+            PlacementMode.TOP_RIGHT: self.btn_origin_top_right,
+            PlacementMode.CENTER: self.btn_origin_center,
+            PlacementMode.CUSTOM_OFFSET: self.btn_origin_custom,
         }
-        for mode, radio in self._placement_radios.items():
-            self._placement_group.addButton(radio)
-            radio.toggled.connect(self._on_placement_control_changed)
+        for mode, button in self._placement_buttons.items():
+            self._placement_group.addButton(button)
+            button.toggled.connect(self._on_placement_control_changed)
         self.spin_origin_offset_x.valueChanged.connect(
             self._on_placement_control_changed
         )
@@ -342,9 +343,9 @@ class DxfWorkspace(QWidget):
 
     def _refresh_placement(self) -> None:
         placement = self.state.placement
-        radio = self._placement_radios.get(placement.mode)
-        if radio is not None:
-            radio.setChecked(True)
+        button = self._placement_buttons.get(placement.mode)
+        if button is not None:
+            button.setChecked(True)
         self.placement_custom_group.setEnabled(
             placement.mode is PlacementMode.CUSTOM_OFFSET
         )
@@ -377,9 +378,12 @@ class DxfWorkspace(QWidget):
     def _on_placement_control_changed(self, *_args) -> None:
         if self._updating or self.state.model is None:
             return
+        sender = self.sender()
+        if sender is not None and hasattr(sender, "isChecked") and not sender.isChecked():
+            return
         mode = PlacementMode.DXF_ORIGIN
-        for candidate, radio in self._placement_radios.items():
-            if radio.isChecked():
+        for candidate, button in self._placement_buttons.items():
+            if button.isChecked():
                 mode = candidate
                 break
         placement = Placement(

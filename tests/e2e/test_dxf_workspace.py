@@ -210,7 +210,8 @@ def test_dxf_origin_placement_controls_marker_and_sidecar(
     process_events(0.1)
 
     assert workspace.tabwidget.indexOf(workspace.tab_placement) >= 0
-    assert workspace.rb_origin_dxf.isChecked()
+    assert workspace.btn_origin_dxf.isChecked()
+    assert workspace.btn_origin_dxf.isCheckable()
     assert workspace.state.placement.mode is PlacementMode.DXF_ORIGIN
     assert workspace.view._origin_marker == Point(0.0, 0.0)
     assert workspace.view._origin_marker_items
@@ -218,7 +219,7 @@ def test_dxf_origin_placement_controls_marker_and_sidecar(
 
     baseline = "".join(workspace.state.generate_lines())
 
-    workspace.rb_origin_bottom_right.setChecked(True)
+    workspace.btn_origin_bottom_right.setChecked(True)
     process_events(0.1)
     assert workspace.state.placement.mode is PlacementMode.BOTTOM_RIGHT
     assert workspace.state.placement_offset == pytest.approx((-100.0, 0.0))
@@ -232,7 +233,7 @@ def test_dxf_origin_placement_controls_marker_and_sidecar(
     assert float(after.group(1)) == pytest.approx(float(before.group(1)) - 100.0, abs=1e-4)
     assert float(after.group(2)) == pytest.approx(float(before.group(2)), abs=1e-4)
 
-    workspace.rb_origin_custom.setChecked(True)
+    workspace.btn_origin_custom.setChecked(True)
     process_events(0.05)
     assert workspace.placement_custom_group.isEnabled()
     workspace.spin_origin_offset_x.setValue(10.0)
@@ -252,7 +253,7 @@ def test_dxf_origin_placement_controls_marker_and_sidecar(
     workspace.btn_origin_reset.click()
     process_events(0.1)
     assert workspace.state.placement == Placement()
-    assert workspace.rb_origin_dxf.isChecked()
+    assert workspace.btn_origin_dxf.isChecked()
     assert workspace.view._origin_marker == Point(0.0, 0.0)
 
 
