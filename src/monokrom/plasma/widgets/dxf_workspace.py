@@ -5,24 +5,15 @@ from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import Qt
+from PySide6.QtUiTools import QUiLoader
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QComboBox,
-    QDoubleSpinBox,
     QFileDialog,
-    QFormLayout,
-    QGroupBox,
-    QHBoxLayout,
     QInputDialog,
-    QLabel,
-    QListWidget,
     QListWidgetItem,
     QMessageBox,
-    QPushButton,
-    QScrollArea,
-    QSplitter,
-    QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
@@ -58,14 +49,6 @@ LEAD_OUT_TYPES = [
 ]
 
 
-def _make_spin(parent, maximum=10000.0, decimals=3) -> QDoubleSpinBox:
-    spin = QDoubleSpinBox(parent)
-    spin.setDecimals(decimals)
-    spin.setRange(0.0, maximum)
-    spin.setSingleStep(0.5)
-    return spin
-
-
 class DxfWorkspace(QWidget):
     """Integrated DXF tab at the same level as the QuickShape workspace."""
 
@@ -83,158 +66,81 @@ class DxfWorkspace(QWidget):
         self.service = service
 
     def _build_ui(self) -> None:
-        root = QVBoxLayout(self)
-        root.setContentsMargins(6, 6, 6, 6)
-        root.setSpacing(6)
+        ui_path = Path(__file__).with_name("dxf_workspace.ui")
+        loader = QUiLoader()
+        loaded = loader.load(str(ui_path), self)
+        if loaded is None:
+            raise RuntimeError(f"Could not load DXF workspace UI: {ui_path}")
+        self.ui = loaded
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.ui)
 
-        top = QHBoxLayout()
-        self.btn_open = QPushButton("Open DXF")
-        self.btn_generate = QPushButton("Generate G-code")
-        self.btn_export = QPushButton("Export G-code...")
-        self.btn_reset_leads = QPushButton("Reset leads")
-        self.btn_undo = QPushButton("Undo")
-        self.btn_redo = QPushButton("Redo")
-        for button in (
-            self.btn_open,
-            self.btn_generate,
-            self.btn_export,
-            self.btn_reset_leads,
-            self.btn_undo,
-            self.btn_redo,
-        ):
-            top.addWidget(button)
-        self.status_label = QLabel("No DXF loaded")
-        top.addWidget(self.status_label, 1)
-        root.addLayout(top)
+        for child in self.ui.findChildren(QWidget):
+            name = child.objectName()
+            if name:
+                setattr(self, name, child)
 
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        root.addWidget(splitter, 1)
-
-        left_scroll = QScrollArea()
-        left_scroll.setWidgetResizable(True)
-        left_scroll.setMinimumWidth(330)
-        left = QWidget()
-        left_layout = QVBoxLayout(left)
-        left_layout.setContentsMargins(4, 4, 4, 4)
-        left_layout.setSpacing(6)
-        left_scroll.setWidget(left)
-
-        # Layers
-        layers_group = QGroupBox("Layers")
-        layers_layout = QVBoxLayout(layers_group)
-        self.layer_table = QTableWidget(0, 3, self)
         self.layer_table.setHorizontalHeaderLabels(["Layer", "Entities", "Operation"])
         self.layer_table.horizontalHeader().setStretchLastSection(True)
         self.layer_table.verticalHeader().setVisible(False)
         self.layer_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.layer_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.layer_table.setMinimumHeight(120)
-        layers_layout.addWidget(self.layer_table)
-        left_layout.addWidget(layers_group)
 
-        # Lead defaults
-        defaults_group = QGroupBox("Lead defaults")
-        defaults_form = QFormLayout(defaults_group)
-        self.chk_lead_in = QCheckBox("Lead-in enabled")
-        self.cmb_lead_in_type = QComboBox()
+        self.view = ToolpathView(self.view_container)
+        self.view.setMinimumSize(420, 360)
+        view_layout = self.view_container.layout()
+        view_layout.setContentsMargins(0, 0, 0, 0)
+        view_layout.addWidget(self.view)
+        self.splitter.setStretchFactor(1, 1)
+
+        self._setup_override_controls()
+        self._populate_combos()
+        self._connect_signals()
+
+    def _setup_override_controls(self) -> None:
+        self._override_controls = {
+            "in": {
+                "enabled": self.cmb_override_in_enabled,
+                "type": self.cmb_override_in_type,
+                "use_length": self.chk_override_in_use_length,
+                "length": self.spin_override_in_length,
+                "use_radius": self.chk_override_in_use_radius,
+                "radius": self.spin_override_in_radius,
+                "use_angle": self.chk_override_in_use_angle,
+                "angle": self.spin_override_in_angle,
+                "use_sweep": self.chk_override_in_use_sweep,
+                "sweep": self.spin_override_in_sweep,
+            },
+            "out": {
+                "enabled": self.cmb_override_out_enabled,
+                "type": self.cmb_override_out_type,
+                "use_length": self.chk_override_out_use_length,
+                "length": self.spin_override_out_length,
+                "use_radius": self.chk_override_out_use_radius,
+                "radius": self.spin_override_out_radius,
+                "use_sweep": self.chk_override_out_use_sweep,
+                "sweep": self.spin_override_out_sweep,
+            },
+        }
+
+    def _populate_combos(self) -> None:
         for label, value in LEAD_IN_TYPES:
             self.cmb_lead_in_type.addItem(label, value.value)
-        self.spin_lead_in_length = _make_spin(self)
-        self.spin_lead_in_radius = _make_spin(self)
-        self.spin_lead_in_angle = _make_spin(self, maximum=180.0)
-        self.spin_lead_in_sweep = _make_spin(self, maximum=360.0)
-        self.chk_lead_out = QCheckBox("Lead-out enabled")
-        self.cmb_lead_out_type = QComboBox()
         for label, value in LEAD_OUT_TYPES:
             self.cmb_lead_out_type.addItem(label, value.value)
-        self.spin_lead_out_length = _make_spin(self)
-        self.spin_lead_out_radius = _make_spin(self)
-        self.spin_lead_out_sweep = _make_spin(self, maximum=360.0)
-        self.spin_overburn_length = _make_spin(self)
-        defaults_form.addRow(self.chk_lead_in)
-        defaults_form.addRow("Lead-in type", self.cmb_lead_in_type)
-        defaults_form.addRow("Lead-in length", self.spin_lead_in_length)
-        defaults_form.addRow("Lead-in radius", self.spin_lead_in_radius)
-        defaults_form.addRow("Lead-in angle", self.spin_lead_in_angle)
-        defaults_form.addRow("Lead-in sweep", self.spin_lead_in_sweep)
-        defaults_form.addRow(self.chk_lead_out)
-        defaults_form.addRow("Lead-out type", self.cmb_lead_out_type)
-        defaults_form.addRow("Lead-out length", self.spin_lead_out_length)
-        defaults_form.addRow("Lead-out radius", self.spin_lead_out_radius)
-        defaults_form.addRow("Lead-out sweep", self.spin_lead_out_sweep)
-        defaults_form.addRow("Overburn length", self.spin_overburn_length)
-        left_layout.addWidget(defaults_group)
+        for combo in (self.cmb_override_in_enabled, self.cmb_override_out_enabled):
+            combo.addItem("Use default", None)
+            combo.addItem("Enabled", True)
+            combo.addItem("Disabled", False)
+        self.cmb_override_in_type.addItem("Use default", None)
+        for label, value in LEAD_IN_TYPES:
+            self.cmb_override_in_type.addItem(label, value.value)
+        self.cmb_override_out_type.addItem("Use default", None)
+        for label, value in LEAD_OUT_TYPES:
+            self.cmb_override_out_type.addItem(label, value.value)
 
-        # Selected contour
-        self.selected_group = QGroupBox("Selected contour")
-        selected_layout = QVBoxLayout(self.selected_group)
-        self.selected_label = QLabel("Click a contour in the view")
-        selected_layout.addWidget(self.selected_label)
-        selected_buttons = QHBoxLayout()
-        self.chk_ignore_contour = QCheckBox("Ignore")
-        self.btn_reverse = QPushButton("Reverse")
-        self.btn_flip = QPushButton("Flip inside/outside")
-        self.btn_reset_contour = QPushButton("Reset contour")
-        selected_buttons.addWidget(self.chk_ignore_contour)
-        selected_buttons.addWidget(self.btn_reverse)
-        selected_buttons.addWidget(self.btn_flip)
-        selected_layout.addLayout(selected_buttons)
-        selected_buttons2 = QHBoxLayout()
-        selected_buttons2.addWidget(self.btn_reset_contour)
-        selected_layout.addLayout(selected_buttons2)
-
-        self._override_controls = {}
-        for side, title in (("in", "Lead-in override"), ("out", "Lead-out override")):
-            controls = {}
-            form = QFormLayout()
-            form.addRow(QLabel(title))
-            enabled_combo = QComboBox()
-            enabled_combo.addItem("Use default", None)
-            enabled_combo.addItem("Enabled", True)
-            enabled_combo.addItem("Disabled", False)
-            controls["enabled"] = enabled_combo
-            form.addRow("Enabled", enabled_combo)
-            type_combo = QComboBox()
-            type_combo.addItem("Use default", None)
-            for label, value in (
-                LEAD_IN_TYPES if side == "in" else LEAD_OUT_TYPES
-            ):
-                type_combo.addItem(label, value.value)
-            controls["type"] = type_combo
-            form.addRow("Type", type_combo)
-            for field, maximum in (
-                ("length", 10000.0),
-                ("radius", 10000.0),
-                ("angle", 180.0),
-                ("sweep", 360.0),
-            ):
-                if side == "out" and field == "angle":
-                    continue
-                check = QCheckBox("Override " + field)
-                spin = _make_spin(self, maximum=maximum)
-                controls["use_" + field] = check
-                controls[field] = spin
-                form.addRow(check, spin)
-            self._override_controls[side] = controls
-            selected_layout.addLayout(form)
-        left_layout.addWidget(self.selected_group)
-        left_layout.addStretch(1)
-
-        # Warnings
-        warnings_group = QGroupBox("Warnings")
-        warnings_layout = QVBoxLayout(warnings_group)
-        self.warning_list = QListWidget()
-        self.warning_list.setMinimumHeight(100)
-        warnings_layout.addWidget(self.warning_list)
-        left_layout.addWidget(warnings_group)
-
-        self.view = ToolpathView()
-        self.view.setMinimumSize(420, 360)
-        splitter.addWidget(left_scroll)
-        splitter.addWidget(self.view)
-        splitter.setStretchFactor(1, 1)
-
-        # Connections
+    def _connect_signals(self) -> None:
         self.btn_open.clicked.connect(self._open_dxf)
         self.btn_generate.clicked.connect(self._generate)
         self.btn_export.clicked.connect(self._export)
@@ -271,7 +177,7 @@ class DxfWorkspace(QWidget):
         ):
             spin.valueChanged.connect(self._on_lead_defaults_changed)
         for controls in self._override_controls.values():
-            for key, widget in controls.items():
+            for widget in controls.values():
                 if isinstance(widget, QCheckBox):
                     widget.toggled.connect(self._on_contour_override_changed)
                 elif isinstance(widget, QComboBox):
