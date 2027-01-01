@@ -212,6 +212,7 @@ class DxfWorkspaceState:
         self.layer_ops, self.overrides, self.settings = snapshot
         self.regenerate()
         self._persist()
+        self._save_presets()
 
     def undo(self) -> bool:
         if not self._undo_stack:

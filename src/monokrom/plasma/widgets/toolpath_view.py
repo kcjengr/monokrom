@@ -4,7 +4,7 @@ from __future__ import annotations
 from math import degrees
 from typing import Optional
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
@@ -20,8 +20,9 @@ from ..dxf.geometry import (
     Circle,
     Line,
     Point,
-    point_tangent_at_fraction,
+    distance,
     nearest_point_on_path,
+    point_tangent_at_fraction,
     primitive_start,
 )
 from ..dxf.model import DxfModel, Role, Toolpath, ToolpathCut
@@ -100,6 +101,7 @@ class ToolpathView(QGraphicsView):
         self._panning = False
         self._pan_last = None
         self._has_fitted = False
+        self._pending_fit = False
 
     # -- Public API -----------------------------------------------------------
 
@@ -115,8 +117,12 @@ class ToolpathView(QGraphicsView):
         self._selected_id = selected_id
         self._rebuild_scene()
         if fit or not self._has_fitted:
-            self.fit_contents()
-            self._has_fitted = True
+            if self.isVisible() and self.viewport().width() > 10 and self.viewport().height() > 10:
+                self.fit_contents()
+                self._has_fitted = True
+                self._pending_fit = False
+            else:
+                self._pending_fit = True
 
     def clear(self) -> None:
         self._model = None
@@ -138,6 +144,22 @@ class ToolpathView(QGraphicsView):
             rect.adjusted(-margin, -margin, margin, margin),
             Qt.AspectRatioMode.KeepAspectRatio,
         )
+
+    def _apply_pending_fit(self) -> None:
+        if self._pending_fit and self.isVisible():
+            self._pending_fit = False
+            self.fit_contents()
+            self._has_fitted = True
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._pending_fit:
+            QTimer.singleShot(0, self._apply_pending_fit)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self._pending_fit and self.isVisible():
+            self._apply_pending_fit()
 
     # -- Scene construction ---------------------------------------------------
 
@@ -264,11 +286,49 @@ class ToolpathView(QGraphicsView):
 
     # -- Interaction ----------------------------------------------------------
 
-    def _item_under(self, pos) -> Optional[QGraphicsItem]:
-        for item in self.items(pos):
-            if item.data(0) is not None:
-                return item
-        return None
+    def _view_scale(self) -> float:
+        scale = abs(self.transform().m11())
+        return scale if scale > 1e-9 else 1.0
+
+    def _pick_marker(self, pos) -> Optional[str]:
+        best_id: Optional[str] = None
+        best_distance = 12.0
+        for contour_id, marker in self._start_markers.items():
+            cut = self._cut_map.get(contour_id)
+            if cut is None or not cut.closed:
+                continue
+            marker_pos = self.mapFromScene(marker.scenePos())
+            dist = (
+                (marker_pos.x() - pos.x()) ** 2
+                + (marker_pos.y() - pos.y()) ** 2
+            ) ** 0.5
+            if dist <= best_distance:
+                best_distance = dist
+                best_id = contour_id
+        return best_id
+
+    def _pick_contour(self, pos) -> Optional[str]:
+        scene_pos = self.mapToScene(pos)
+        model_pos = _model_point(scene_pos)
+        tolerance = 8.0 / self._view_scale()
+        best_id: Optional[str] = None
+        best_distance = tolerance
+        for contour_id, cut in self._cut_map.items():
+            _, nearest = nearest_point_on_path(cut.segments, model_pos)
+            dist = distance(nearest, model_pos)
+            for lead in (cut.lead_in, cut.lead_out):
+                if lead is not None and lead.segments:
+                    _, lead_nearest = nearest_point_on_path(lead.segments, model_pos)
+                    dist = min(dist, distance(lead_nearest, model_pos))
+            if dist <= best_distance:
+                best_distance = dist
+                best_id = contour_id
+        return best_id
+
+    def _select_contour_item(self, contour_id: str) -> None:
+        self._selected_id = contour_id
+        for cid, item in self._cut_items.items():
+            item.setPen(self._pen_for_contour(cid, selected=(cid == contour_id)))
 
     def mousePressEvent(self, event) -> None:
         if event.button() in (Qt.MouseButton.MiddleButton, Qt.MouseButton.RightButton):
@@ -277,31 +337,23 @@ class ToolpathView(QGraphicsView):
             event.accept()
             return
         if event.button() == Qt.MouseButton.LeftButton:
-            item = self._item_under(event.position().toPoint())
-            if item is not None:
-                data = item.data(0)
-                kind, contour_id = data[0], data[1]
-                if kind == "marker" and contour_id in self._cut_map:
-                    cut = self._cut_map[contour_id]
-                    if cut.closed:
-                        self._drag_contour_id = contour_id
-                        self._drag_marker = item
-                        self._drag_fraction = cut.start_fraction
-                        self.contourSelected.emit(contour_id)
-                        event.accept()
-                        return
-                    self.contourSelected.emit(contour_id)
-                    event.accept()
-                    return
-                if kind in ("cut", "lead", "pierce", "marker"):
-                    self._selected_id = contour_id
-                    for cid, cut_item in self._cut_items.items():
-                        cut_item.setPen(
-                            self._pen_for_contour(cid, selected=(cid == contour_id))
-                        )
-                    self.contourSelected.emit(contour_id)
-                    event.accept()
-                    return
+            pos = event.position().toPoint()
+            marker_id = self._pick_marker(pos)
+            if marker_id is not None:
+                cut = self._cut_map[marker_id]
+                self._drag_contour_id = marker_id
+                self._drag_marker = self._start_markers[marker_id]
+                self._drag_fraction = cut.start_fraction
+                self._select_contour_item(marker_id)
+                self.contourSelected.emit(marker_id)
+                event.accept()
+                return
+            contour_id = self._pick_contour(pos)
+            if contour_id is not None:
+                self._select_contour_item(contour_id)
+                self.contourSelected.emit(contour_id)
+                event.accept()
+                return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:

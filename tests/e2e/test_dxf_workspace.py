@@ -6,6 +6,10 @@ from pathlib import Path
 import ezdxf
 import pytest
 
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtTest import QTest
+
+from monokrom.plasma.dxf.geometry import point_tangent_at_fraction
 from .filter_helpers import editor_text, reset_wcs
 from .helpers import hal_wait, process_events, wait_ui
 
@@ -91,6 +95,75 @@ def test_dxf_workspace_generates_and_respects_layer_toggle(vcp, machine_on, tmp_
     workspace._undo()
     process_events(0.05)
     assert len(workspace.state.toolpath.cuts) == 3
+
+
+def _click_contour(workspace, contour_id, fraction=0.5):
+    cut = next(c for c in workspace.state.toolpath.cuts if c.contour_id == contour_id)
+    point, _ = point_tangent_at_fraction(cut.segments, fraction)
+    view = workspace.view
+    pos = view.mapFromScene(QPointF(point.x, -point.y))
+    QTest.mouseClick(
+        view.viewport(),
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        pos,
+    )
+    process_events(0.1)
+
+
+def test_contour_selection_switches_between_nested_contours(
+    vcp, machine_on, tmp_path
+):
+    path = _write_dxf(tmp_path / "select.dxf")
+    workspace = vcp.dxf_workspace
+    vcp.mainTabWidget.setCurrentWidget(vcp.tab_dxf)
+    process_events(0.05)
+    workspace._load_dxf(str(path))
+    process_events(0.1)
+
+    cuts = workspace.state.toolpath.cuts
+    hole = next(c for c in cuts if c.role.value == "hole")
+    outer = next(c for c in cuts if c.role.value == "outer")
+    open_contour = next(c for c in cuts if c.role.value == "open")
+
+    # Clicking a nested hole inside the outer profile must select the hole,
+    # not the outer contour whose filled path covers the whole part.
+    _click_contour(workspace, outer.contour_id)
+    assert workspace.state.selected_contour_id == outer.contour_id
+    _click_contour(workspace, hole.contour_id)
+    assert workspace.state.selected_contour_id == hole.contour_id
+    assert hole.contour_id in workspace.selected_label.text()
+    _click_contour(workspace, open_contour.contour_id)
+    assert workspace.state.selected_contour_id == open_contour.contour_id
+    _click_contour(workspace, outer.contour_id)
+    assert workspace.state.selected_contour_id == outer.contour_id
+
+    # A warning click still selects and highlights its contour.
+    assert workspace.view._selected_id == outer.contour_id
+
+    # Dragging the start marker of the hole still updates its anchor.
+    view = workspace.view
+    marker = view._start_markers[hole.contour_id]
+    start_pos = view.mapFromScene(marker.scenePos())
+    target, _ = point_tangent_at_fraction(hole.segments, 0.25)
+    target_pos = view.mapFromScene(QPointF(target.x, -target.y))
+    QTest.mousePress(
+        view.viewport(),
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        start_pos,
+    )
+    QTest.mouseMove(view.viewport(), target_pos)
+    QTest.mouseRelease(
+        view.viewport(),
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        target_pos,
+    )
+    process_events(0.1)
+    assert workspace.state.current_override(hole.contour_id).anchor_fraction == pytest.approx(
+        0.25, abs=0.03
+    )
 
 
 def test_dxf_smart_hole_keeps_compensated_size(vcp, machine_on, tmp_path):
