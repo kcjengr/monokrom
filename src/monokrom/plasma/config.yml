@@ -75,6 +75,11 @@ dialogs:
     kwargs:
       ui_file: {{ file.dir}}/../common/widgets/file_chooser.ui
 
+  dxf_open:
+    provider: monokrom.common.widgets.input_overlay:MkInputOverlay
+    kwargs:
+      ui_file: {{ file.dir}}/widgets/dxf_file_chooser.ui
+
   recent_files:
     provider: monokrom.common.widgets.input_overlay:MkInputOverlay
     kwargs:

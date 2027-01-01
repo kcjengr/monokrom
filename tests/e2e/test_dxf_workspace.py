@@ -8,6 +8,7 @@ import pytest
 
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QWidget
 
 from monokrom.plasma.dxf.geometry import point_tangent_at_fraction
 from .filter_helpers import editor_text, reset_wcs
@@ -164,6 +165,34 @@ def test_contour_selection_switches_between_nested_contours(
     assert workspace.state.current_override(hole.contour_id).anchor_fraction == pytest.approx(
         0.25, abs=0.03
     )
+
+
+def test_dxf_open_uses_common_overlay_dialog(vcp, machine_on, tmp_path):
+    path = _write_dxf(tmp_path / "overlay.dxf")
+    workspace = vcp.dxf_workspace
+    vcp.mainTabWidget.setCurrentWidget(vcp.tab_dxf)
+    process_events(0.05)
+    workspace.btn_open.click()
+    process_events(0.1)
+
+    dialog = workspace._dxf_open_dialog
+    assert dialog is not None
+    assert dialog.isVisible()
+    view = dialog.findChild(QWidget, "dxf_filelistview")
+    assert view is not None
+    assert "*.dxf" in view.model.nameFilters()
+
+    view.setCurrentDirectory(str(tmp_path))
+    process_events(0.1)
+    index = view.model.index(str(path))
+    assert index.isValid()
+    view.openSelectedItem(index)
+    process_events(0.2)
+
+    assert workspace.state.model is not None
+    assert workspace.state.model.source_path == str(path)
+    assert not dialog.isVisible()
+    assert vcp.e2e_dialogs == []
 
 
 def test_dxf_smart_hole_keeps_compensated_size(vcp, machine_on, tmp_path):

@@ -1,6 +1,7 @@
 """DXF workspace tab widget: layer mapping, defaults, warnings, and editor."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -29,6 +30,7 @@ from ..dxf.model import (
 )
 from ..dxf.presets import Presets
 from ..dxf.workspace import DxfWorkspaceState
+from .dxf_file_table import MkDxfFileTableView
 from .toolpath_view import ToolpathView
 
 LEAD_IN_TYPES = [
@@ -57,7 +59,10 @@ class DxfWorkspace(QWidget):
         self.state = state if state is not None else DxfWorkspaceState()
         self.service = None
         self._updating = False
+        self._dxf_open_dialog = None
+        self._dxf_file_view = None
         self._build_ui()
+        self._bind_dxf_dialog()
         self._refresh_all(fit=False)
 
     # -- Setup ----------------------------------------------------------------
@@ -346,7 +351,38 @@ class DxfWorkspace(QWidget):
                 pass
         return self.state.process
 
+    def _bind_dxf_dialog(self):
+        try:
+            import qtpyvcp
+
+            dialog = getattr(qtpyvcp, "DIALOGS", {}).get("dxf_open")
+        except Exception:
+            dialog = None
+        if dialog is None:
+            return None
+        view = dialog.findChild(MkDxfFileTableView)
+        if view is None:
+            return None
+        if self._dxf_open_dialog is not dialog:
+            view.fileSelected.connect(self._load_dxf)
+        self._dxf_open_dialog = dialog
+        self._dxf_file_view = view
+        return dialog
+
     def _open_dxf(self) -> None:
+        dialog = self._bind_dxf_dialog()
+        if dialog is not None:
+            if (
+                self._dxf_file_view is not None
+                and self.state.source_path
+            ):
+                directory = os.path.dirname(self.state.source_path)
+                if directory:
+                    self._dxf_file_view.setCurrentDirectory(directory)
+            from qtpyvcp.widgets.dialogs import showDialog
+
+            showDialog("dxf_open")
+            return
         path, _ = QFileDialog.getOpenFileName(
             self,
             "Open DXF",
