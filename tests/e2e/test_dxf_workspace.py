@@ -167,6 +167,23 @@ def test_contour_selection_switches_between_nested_contours(
     )
 
 
+def test_dxf_export_writes_sibling_ngc(vcp, machine_on, tmp_path):
+    path = _write_dxf(tmp_path / "exported.dxf")
+    expected = tmp_path / "exported.ngc"
+    workspace = vcp.dxf_workspace
+    vcp.mainTabWidget.setCurrentWidget(vcp.tab_dxf)
+    process_events(0.05)
+    workspace._load_dxf(str(path))
+    process_events(0.1)
+    before_dialogs = len(vcp.e2e_dialogs)
+    workspace.btn_export.click()
+    process_events(0.1)
+    assert expected.exists()
+    assert "kcomp=1" in expected.read_text()
+    assert len(vcp.e2e_dialogs) == before_dialogs
+    assert workspace.status_label.text() == "Exported exported.ngc"
+
+
 def test_dxf_open_uses_common_overlay_dialog(vcp, machine_on, tmp_path):
     path = _write_dxf(tmp_path / "overlay.dxf")
     workspace = vcp.dxf_workspace

@@ -1,4 +1,5 @@
 """Tests for DXF G-code emission and the main-window DxfService."""
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -17,7 +18,7 @@ from monokrom.plasma.dxf.model import (
     ProcessSnapshot,
 )
 from monokrom.plasma.dxf.pipeline import build_toolpath
-from monokrom.plasma.dxf_service import DxfService, default_generation_settings
+from monokrom.plasma.dxf_service import DxfService, default_generation_settings, export_path_for
 from monokrom.plasma import quickshapes as qs
 
 
@@ -146,6 +147,16 @@ def test_default_generation_settings_units():
     inch = default_generation_settings(False)
     assert inch.lead_settings.lead_in_length == pytest.approx(4.0 / 25.4)
     assert inch.chaining_tolerance == pytest.approx(0.01 / 25.4)
+
+
+def test_export_path_for_is_sibling_with_ngc_suffix():
+    assert export_path_for("/tmp/parts/Folded Winch Plate.dxf") == Path(
+        "/tmp/parts/Folded Winch Plate.ngc"
+    )
+    assert export_path_for("/tmp/parts/part.v2.DXF") == Path(
+        "/tmp/parts/part.v2.ngc"
+    )
+    assert export_path_for("/tmp/parts/noext") == Path("/tmp/parts/noext.ngc")
 
 
 class _Value:

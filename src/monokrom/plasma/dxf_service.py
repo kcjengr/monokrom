@@ -28,6 +28,11 @@ from .dxf.pipeline import build_toolpath
 LOG = getLogger(__name__)
 
 
+def export_path_for(source_path: str) -> Path:
+    """Return the sibling .ngc path for a DXF source file."""
+    return Path(os.path.expanduser(str(source_path))).with_suffix(".ngc")
+
+
 class DxfService:
     """Coordinates DXF generation with the existing VCP process and load flow."""
 

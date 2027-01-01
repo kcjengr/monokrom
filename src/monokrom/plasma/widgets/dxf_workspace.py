@@ -30,6 +30,7 @@ from ..dxf.model import (
 )
 from ..dxf.presets import Presets
 from ..dxf.workspace import DxfWorkspaceState
+from ..dxf_service import export_path_for
 from .dxf_file_table import MkDxfFileTableView
 from .toolpath_view import ToolpathView
 
@@ -590,23 +591,16 @@ class DxfWorkspace(QWidget):
         except Exception as exc:
             QMessageBox.warning(self, "DXF generation failed", str(exc))
             return
-        source = Path(self.state.model.source_path)
-        default_path = str(source.with_suffix(".ngc"))
-        path, _ = QFileDialog.getSaveFileName(
-            self,
-            "Export G-code",
-            default_path,
-            "G-code (*.ngc);;All files (*)",
-        )
-        if not path:
-            return
+        path = str(export_path_for(self.state.model.source_path))
         try:
             if self.service is not None:
                 self.service.export_gcode(lines, path)
             else:
                 Path(path).write_text("".join(lines), encoding="utf-8")
         except Exception as exc:
-            QMessageBox.warning(self, "Could not save G-code", str(exc))
+            QMessageBox.warning(
+                self, "Could not save G-code", f"{path}: {exc}"
+            )
             return
-        self.status_label.setText(f"Exported {Path(path).name}")
         self._refresh_view_and_status()
+        self.status_label.setText(f"Exported {Path(path).name}")
