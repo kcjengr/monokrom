@@ -817,6 +817,223 @@ G-Code</string>
             </item>
            </layout>
           </widget>
+          <widget class="QWidget" name="tab_placement">
+           <attribute name="title">
+            <string>Placement</string>
+           </attribute>
+           <layout class="QVBoxLayout" name="verticalLayout_placement">
+            <item>
+             <widget class="QLabel" name="lbl_placement_help">
+              <property name="text">
+               <string>Choose where machine origin (X0 Y0) sits on the cut geometry. DXF origin preserves source coordinates.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QGroupBox" name="placement_mode_group">
+              <property name="title">
+               <string>Origin placement</string>
+              </property>
+              <layout class="QVBoxLayout" name="placement_mode_layout">
+               <item>
+                <widget class="QRadioButton" name="rb_origin_dxf">
+                 <property name="text">
+                  <string>DXF origin (preserve coordinates)</string>
+                 </property>
+                 <property name="checked">
+                  <bool>true</bool>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QRadioButton" name="rb_origin_bottom_left">
+                 <property name="text">
+                  <string>Bottom-left corner</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QRadioButton" name="rb_origin_bottom_right">
+                 <property name="text">
+                  <string>Bottom-right corner</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QRadioButton" name="rb_origin_top_left">
+                 <property name="text">
+                  <string>Top-left corner</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QRadioButton" name="rb_origin_top_right">
+                 <property name="text">
+                  <string>Top-right corner</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QRadioButton" name="rb_origin_center">
+                 <property name="text">
+                  <string>Bounding-box center</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QRadioButton" name="rb_origin_custom">
+                 <property name="text">
+                  <string>Custom offset from bottom-left</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item>
+             <widget class="QGroupBox" name="placement_custom_group">
+              <property name="enabled">
+               <bool>false</bool>
+              </property>
+              <property name="title">
+               <string>Custom offset from bottom-left</string>
+              </property>
+              <layout class="QFormLayout" name="placement_custom_form">
+               <item row="0" column="0" colspan="2">
+                <widget class="QLabel" name="lbl_placement_custom_help">
+                 <property name="text">
+                  <string>Places the bottom-left corner of the cut bounding box at these coordinates in the current WCS. (0, 0) is the same as Bottom-left.</string>
+                 </property>
+                 <property name="wordWrap">
+                  <bool>true</bool>
+                 </property>
+                </widget>
+               </item>
+               <item row="1" column="0">
+                <widget class="QLabel" name="lbl_origin_offset_x">
+                 <property name="text">
+                  <string>Bottom-left X</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="1" column="1">
+                <widget class="QDoubleSpinBox" name="spin_origin_offset_x">
+                 <property name="decimals">
+                  <number>3</number>
+                 </property>
+                 <property name="minimum">
+                  <double>-100000.000000000000000</double>
+                 </property>
+                 <property name="maximum">
+                  <double>100000.000000000000000</double>
+                 </property>
+                 <property name="singleStep">
+                  <double>0.500000000000000</double>
+                 </property>
+                </widget>
+               </item>
+               <item row="2" column="0">
+                <widget class="QLabel" name="lbl_origin_offset_y">
+                 <property name="text">
+                  <string>Bottom-left Y</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="2" column="1">
+                <widget class="QDoubleSpinBox" name="spin_origin_offset_y">
+                 <property name="decimals">
+                  <number>3</number>
+                 </property>
+                 <property name="minimum">
+                  <double>-100000.000000000000000</double>
+                 </property>
+                 <property name="maximum">
+                  <double>100000.000000000000000</double>
+                 </property>
+                 <property name="singleStep">
+                  <double>0.500000000000000</double>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item>
+             <widget class="QGroupBox" name="placement_summary_group">
+              <property name="title">
+               <string>Placement summary</string>
+              </property>
+              <layout class="QFormLayout" name="placement_summary_form">
+               <item row="0" column="0">
+                <widget class="QLabel" name="lbl_placement_bbox_title">
+                 <property name="text">
+                  <string>Cut bounding box</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <widget class="QLabel" name="lbl_placement_bbox">
+                 <property name="text">
+                  <string>-</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="1" column="0">
+                <widget class="QLabel" name="lbl_placement_translation_title">
+                 <property name="text">
+                  <string>G-code translation</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="1" column="1">
+                <widget class="QLabel" name="lbl_placement_translation">
+                 <property name="text">
+                  <string>-</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="2" column="0">
+                <widget class="QLabel" name="lbl_placement_origin_title">
+                 <property name="text">
+                  <string>Origin in DXF</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="2" column="1">
+                <widget class="QLabel" name="lbl_placement_origin">
+                 <property name="text">
+                  <string>-</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="btn_origin_reset">
+              <property name="text">
+               <string>Reset to DXF origin</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <spacer name="placement_spacer">
+              <property name="orientation">
+               <enum>Qt::Orientation::Vertical</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>20</width>
+                <height>40</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+           </layout>
+          </widget>
          </widget>
         </item>
        </layout>

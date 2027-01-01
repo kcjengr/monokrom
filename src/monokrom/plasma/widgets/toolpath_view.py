@@ -40,6 +40,7 @@ PIERCE_COLOR = QColor("#ff3333")
 ARROW_OUTLINE_COLOR = QColor("#141414")
 KERF_BAND_ALPHA = 70
 SELECTED_KERF_BAND_ALPHA = 130
+ORIGIN_MARKER_COLOR = QColor("#ff4dd2")
 
 
 def _scene_point(p: Point) -> QPointF:
@@ -102,6 +103,8 @@ class ToolpathView(QGraphicsView):
         self._cut_map: dict[str, ToolpathCut] = {}
         self._kerf_items: dict[str, QGraphicsPathItem] = {}
         self._arrow_items: dict[str, list[QGraphicsPolygonItem]] = {}
+        self._origin_marker: Optional[Point] = None
+        self._origin_marker_items: list[QGraphicsItem] = []
         self._start_markers: dict[str, QGraphicsEllipseItem] = {}
         self._drag_contour_id: Optional[str] = None
         self._drag_marker: Optional[QGraphicsEllipseItem] = None
@@ -120,11 +123,13 @@ class ToolpathView(QGraphicsView):
         selected_id: Optional[str] = None,
         fit: bool = False,
         kerf_width: float = 0.0,
+        origin_marker: Optional[Point] = None,
     ) -> None:
         self._model = model
         self._toolpath = toolpath
         self._selected_id = selected_id
         self._kerf_width = max(0.0, float(kerf_width))
+        self._origin_marker = origin_marker
         self._rebuild_scene()
         if fit or not self._has_fitted:
             if self.isVisible() and self.viewport().width() > 10 and self.viewport().height() > 10:
@@ -239,6 +244,37 @@ class ToolpathView(QGraphicsView):
         item.setZValue(3.5)
         return item
 
+    def _make_origin_marker_items(self, point: Point) -> list[QGraphicsItem]:
+        path = QPainterPath()
+        path.addEllipse(QRectF(-7.0, -7.0, 14.0, 14.0))
+        path.moveTo(-13.0, 0.0)
+        path.lineTo(13.0, 0.0)
+        path.moveTo(0.0, -13.0)
+        path.lineTo(0.0, 13.0)
+        # Positive X points right and positive Y points up in scene coords.
+        path.moveTo(7.0, 0.0)
+        path.lineTo(19.0, 0.0)
+        path.moveTo(15.0, -3.0)
+        path.lineTo(19.0, 0.0)
+        path.lineTo(15.0, 3.0)
+        path.moveTo(0.0, -7.0)
+        path.lineTo(0.0, -19.0)
+        path.moveTo(-3.0, -15.0)
+        path.lineTo(0.0, -19.0)
+        path.lineTo(3.0, -15.0)
+        marker = QGraphicsPathItem(path)
+        marker.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
+        marker.setPen(QPen(ORIGIN_MARKER_COLOR, 2))
+        marker.setPos(_scene_point(point))
+        marker.setZValue(9)
+        label = QGraphicsSimpleTextItem("ORIGIN")
+        label.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
+        label.setBrush(QBrush(ORIGIN_MARKER_COLOR))
+        label.setPos(_scene_point(point))
+        label.setTransform(label.transform().translate(16.0, 4.0))
+        label.setZValue(9)
+        return [marker, label]
+
     def _rebuild_scene(self) -> None:
         scene = self.scene()
         scene.clear()
@@ -246,6 +282,7 @@ class ToolpathView(QGraphicsView):
         self._cut_map.clear()
         self._kerf_items.clear()
         self._arrow_items.clear()
+        self._origin_marker_items.clear()
         self._start_markers.clear()
         self._drag_contour_id = None
         self._drag_marker = None
@@ -366,7 +403,24 @@ class ToolpathView(QGraphicsView):
                 scene.addItem(marker)
                 self._start_markers[contour_id] = marker
 
+        if self._origin_marker is not None:
+            self._origin_marker_items = self._make_origin_marker_items(
+                self._origin_marker
+            )
+            for item in self._origin_marker_items:
+                scene.addItem(item)
+
         rect = scene.itemsBoundingRect()
+        if self._origin_marker is not None:
+            marker_pos = _scene_point(self._origin_marker)
+            pad = max(extent * 0.04, 1.0)
+            marker_rect = QRectF(
+                marker_pos.x() - pad,
+                marker_pos.y() - pad,
+                2.0 * pad,
+                2.0 * pad,
+            )
+            rect = marker_rect if rect.isNull() else rect.united(marker_rect)
         if not rect.isNull():
             pad = max(rect.width(), rect.height()) * 0.25
             scene.setSceneRect(rect.adjusted(-pad, -pad, pad, pad))

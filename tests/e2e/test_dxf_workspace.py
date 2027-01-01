@@ -10,7 +10,9 @@ from PySide6.QtCore import QPointF, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
-from monokrom.plasma.dxf.geometry import point_tangent_at_fraction
+from monokrom.plasma.dxf.geometry import Point, point_tangent_at_fraction
+from monokrom.plasma.dxf.model import Placement, PlacementMode
+from monokrom.plasma.dxf.project import load_sidecar
 from .filter_helpers import editor_text, reset_wcs
 from .helpers import hal_wait, process_events, wait_ui
 
@@ -195,6 +197,63 @@ def test_toolpath_view_draws_kerf_band_and_direction_arrows(
     open_cut = next(c for c in cuts if c.role.value == "open")
     arrows = view._arrow_items[open_cut.contour_id]
     assert arrows[0].rotation() == pytest.approx(-45.0, abs=1.0)
+
+
+def test_dxf_origin_placement_controls_marker_and_sidecar(
+    vcp, machine_on, tmp_path
+):
+    path = _write_dxf(tmp_path / "place.dxf")
+    workspace = vcp.dxf_workspace
+    vcp.mainTabWidget.setCurrentWidget(vcp.tab_dxf)
+    process_events(0.05)
+    workspace._load_dxf(str(path))
+    process_events(0.1)
+
+    assert workspace.tabwidget.indexOf(workspace.tab_placement) >= 0
+    assert workspace.rb_origin_dxf.isChecked()
+    assert workspace.state.placement.mode is PlacementMode.DXF_ORIGIN
+    assert workspace.view._origin_marker == Point(0.0, 0.0)
+    assert workspace.view._origin_marker_items
+    assert not workspace.placement_custom_group.isEnabled()
+
+    baseline = "".join(workspace.state.generate_lines())
+
+    workspace.rb_origin_bottom_right.setChecked(True)
+    process_events(0.1)
+    assert workspace.state.placement.mode is PlacementMode.BOTTOM_RIGHT
+    assert workspace.state.placement_offset == pytest.approx((-100.0, 0.0))
+    marker = workspace.view._origin_marker
+    assert marker.x == pytest.approx(100.0)
+    assert marker.y == pytest.approx(0.0)
+    shifted_text = "".join(workspace.state.generate_lines())
+    before = re.search(r"G0 X([-0-9.]+) Y([-0-9.]+)", baseline)
+    after = re.search(r"G0 X([-0-9.]+) Y([-0-9.]+)", shifted_text)
+    assert before and after
+    assert float(after.group(1)) == pytest.approx(float(before.group(1)) - 100.0, abs=1e-4)
+    assert float(after.group(2)) == pytest.approx(float(before.group(2)), abs=1e-4)
+
+    workspace.rb_origin_custom.setChecked(True)
+    process_events(0.05)
+    assert workspace.placement_custom_group.isEnabled()
+    workspace.spin_origin_offset_x.setValue(10.0)
+    workspace.spin_origin_offset_y.setValue(20.0)
+    process_events(0.1)
+    assert workspace.state.placement.mode is PlacementMode.CUSTOM_OFFSET
+    assert workspace.state.placement_offset == pytest.approx((10.0, 20.0))
+    marker = workspace.view._origin_marker
+    assert marker.x == pytest.approx(-10.0)
+    assert marker.y == pytest.approx(-20.0)
+    data, warnings, error = load_sidecar(str(path))
+    assert error is None and warnings == []
+    assert data.placement.mode is PlacementMode.CUSTOM_OFFSET
+    assert data.placement.offset_x == pytest.approx(10.0)
+    assert data.placement.offset_y == pytest.approx(20.0)
+
+    workspace.btn_origin_reset.click()
+    process_events(0.1)
+    assert workspace.state.placement == Placement()
+    assert workspace.rb_origin_dxf.isChecked()
+    assert workspace.view._origin_marker == Point(0.0, 0.0)
 
 
 def test_dxf_export_writes_sibling_ngc(vcp, machine_on, tmp_path):

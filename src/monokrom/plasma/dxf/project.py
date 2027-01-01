@@ -7,12 +7,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
-from .model import ContourOverride, LeadSettings
+from .model import ContourOverride, LeadSettings, Placement
 from .serialize import (
     lead_settings_from_dict,
     lead_settings_to_dict,
     override_from_dict,
     override_to_dict,
+    placement_from_dict,
+    placement_to_dict,
 )
 
 SIDECAR_SUFFIX = ".mkrom.json"
@@ -33,6 +35,7 @@ class SidecarData:
     layer_operations: dict[str, str] = field(default_factory=dict)
     contours: dict[str, ContourOverride] = field(default_factory=dict)
     lead_settings: Optional[LeadSettings] = None
+    placement: Placement = field(default_factory=Placement)
 
     def to_dict(self) -> dict:
         return {
@@ -51,6 +54,7 @@ class SidecarData:
                 if self.lead_settings is not None
                 else None
             ),
+            "placement": placement_to_dict(self.placement),
         }
 
     @classmethod
@@ -80,6 +84,8 @@ class SidecarData:
         raw_leads = data.get("lead_settings")
         if raw_leads is not None:
             lead_settings = lead_settings_from_dict(raw_leads)
+        placement, placement_warnings = placement_from_dict(data.get("placement"))
+        warnings.extend(placement_warnings)
         kerf = data.get("kerf_width")
         try:
             kerf = float(kerf) if kerf is not None else None
@@ -94,6 +100,7 @@ class SidecarData:
                 layer_operations=layer_operations,
                 contours=contours,
                 lead_settings=lead_settings,
+                placement=placement,
             ),
             warnings,
         )

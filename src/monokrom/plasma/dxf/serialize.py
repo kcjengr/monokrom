@@ -9,6 +9,8 @@ from .model import (
     LeadSettings,
     LeadType,
     Operation,
+    Placement,
+    PlacementMode,
 )
 
 
@@ -145,6 +147,36 @@ def override_from_dict(data) -> Optional[ContourOverride]:
         lead_out=lead_override_from_dict(data.get("lead_out")),
     )
     return None if override.is_empty() else override
+
+
+def placement_to_dict(placement: Placement) -> dict:
+    return {
+        "mode": placement.mode.value,
+        "offset_x": placement.offset_x,
+        "offset_y": placement.offset_y,
+    }
+
+
+def placement_from_dict(data) -> tuple[Placement, list[str]]:
+    if not isinstance(data, dict):
+        return Placement(), []
+    warnings: list[str] = []
+    raw_mode = data.get("mode", PlacementMode.DXF_ORIGIN.value)
+    try:
+        mode = PlacementMode(str(raw_mode))
+    except ValueError:
+        warnings.append(
+            f"Unknown placement mode '{raw_mode}'; using DXF origin"
+        )
+        mode = PlacementMode.DXF_ORIGIN
+    return (
+        Placement(
+            mode=mode,
+            offset_x=_float(data.get("offset_x"), 0.0),
+            offset_y=_float(data.get("offset_y"), 0.0),
+        ),
+        warnings,
+    )
 
 
 def _float(value, default: float) -> float:

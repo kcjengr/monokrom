@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtUiTools import QUiLoader
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QButtonGroup,
     QCheckBox,
     QComboBox,
     QFileDialog,
@@ -26,6 +27,8 @@ from ..dxf.model import (
     LeadSettings,
     LeadType,
     Operation,
+    Placement,
+    PlacementMode,
     Role,
 )
 from ..dxf.presets import Presets
@@ -102,7 +105,30 @@ class DxfWorkspace(QWidget):
 
         self._setup_override_controls()
         self._populate_combos()
+        self._setup_placement_controls()
         self._connect_signals()
+
+    def _setup_placement_controls(self) -> None:
+        self._placement_group = QButtonGroup(self)
+        self._placement_radios = {
+            PlacementMode.DXF_ORIGIN: self.rb_origin_dxf,
+            PlacementMode.BOTTOM_LEFT: self.rb_origin_bottom_left,
+            PlacementMode.BOTTOM_RIGHT: self.rb_origin_bottom_right,
+            PlacementMode.TOP_LEFT: self.rb_origin_top_left,
+            PlacementMode.TOP_RIGHT: self.rb_origin_top_right,
+            PlacementMode.CENTER: self.rb_origin_center,
+            PlacementMode.CUSTOM_OFFSET: self.rb_origin_custom,
+        }
+        for mode, radio in self._placement_radios.items():
+            self._placement_group.addButton(radio)
+            radio.toggled.connect(self._on_placement_control_changed)
+        self.spin_origin_offset_x.valueChanged.connect(
+            self._on_placement_control_changed
+        )
+        self.spin_origin_offset_y.valueChanged.connect(
+            self._on_placement_control_changed
+        )
+        self.btn_origin_reset.clicked.connect(self._reset_placement)
 
     def _setup_override_controls(self) -> None:
         self._override_controls = {
@@ -202,6 +228,7 @@ class DxfWorkspace(QWidget):
             self._refresh_layers()
             self._refresh_lead_defaults()
             self._refresh_selected()
+            self._refresh_placement()
             self._refresh_warnings()
             self._refresh_buttons()
             self.view.set_data(
@@ -210,6 +237,7 @@ class DxfWorkspace(QWidget):
                 self.state.selected_contour_id,
                 fit=fit,
                 kerf_width=self.state.process.kerf,
+                origin_marker=self.state.origin_marker,
             )
         finally:
             self._updating = False
@@ -219,12 +247,14 @@ class DxfWorkspace(QWidget):
         try:
             self._refresh_warnings()
             self._refresh_buttons()
+            self._refresh_placement()
             self.view.set_data(
                 self.state.model,
                 self.state.toolpath,
                 self.state.selected_contour_id,
                 fit=False,
                 kerf_width=self.state.process.kerf,
+                origin_marker=self.state.origin_marker,
             )
         finally:
             self._updating = False
@@ -309,6 +339,62 @@ class DxfWorkspace(QWidget):
                 controls["use_" + field].setChecked(value is not None)
                 if value is not None:
                     controls[field].setValue(value)
+
+    def _refresh_placement(self) -> None:
+        placement = self.state.placement
+        radio = self._placement_radios.get(placement.mode)
+        if radio is not None:
+            radio.setChecked(True)
+        self.placement_custom_group.setEnabled(
+            placement.mode is PlacementMode.CUSTOM_OFFSET
+        )
+        self.spin_origin_offset_x.setValue(placement.offset_x)
+        self.spin_origin_offset_y.setValue(placement.offset_y)
+        unit = self._unit_label()
+        self.spin_origin_offset_x.setSuffix(f" {unit}")
+        self.spin_origin_offset_y.setSuffix(f" {unit}")
+        bbox = self.state.placement_bbox
+        if bbox is None:
+            self.lbl_placement_bbox.setText("No cut geometry")
+        else:
+            min_x, min_y, max_x, max_y = bbox
+            self.lbl_placement_bbox.setText(
+                f"X {min_x:.3f} to {max_x:.3f}, "
+                f"Y {min_y:.3f} to {max_y:.3f} {unit}"
+            )
+        dx, dy = self.state.placement_offset
+        self.lbl_placement_translation.setText(
+            f"dX {dx:.3f}, dY {dy:.3f} {unit}"
+        )
+        marker = self.state.origin_marker
+        if marker is None:
+            self.lbl_placement_origin.setText("-")
+        else:
+            self.lbl_placement_origin.setText(
+                f"({marker.x:.3f}, {marker.y:.3f}) {unit}"
+            )
+
+    def _on_placement_control_changed(self, *_args) -> None:
+        if self._updating or self.state.model is None:
+            return
+        mode = PlacementMode.DXF_ORIGIN
+        for candidate, radio in self._placement_radios.items():
+            if radio.isChecked():
+                mode = candidate
+                break
+        placement = Placement(
+            mode=mode,
+            offset_x=self.spin_origin_offset_x.value(),
+            offset_y=self.spin_origin_offset_y.value(),
+        )
+        self.state.set_placement(placement)
+        self._refresh_view_and_status()
+
+    def _reset_placement(self) -> None:
+        if self.state.model is None:
+            return
+        self.state.set_placement(Placement())
+        self._refresh_view_and_status()
 
     def _refresh_warnings(self) -> None:
         self.warning_list.clear()

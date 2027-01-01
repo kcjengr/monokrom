@@ -16,11 +16,18 @@ from .model import (
     LeadOverride,
     LeadSettings,
     Operation,
+    Placement,
     ProcessSnapshot,
     Role,
     Toolpath,
 )
 from .pipeline import build_toolpath
+from .placement import (
+    cut_bbox,
+    origin_marker_point,
+    placement_translation,
+    translate_toolpath,
+)
 from .presets import Presets, load_presets, save_presets
 from .project import (
     SidecarData,
@@ -48,6 +55,10 @@ class DxfWorkspaceState:
         self.settings = default_generation_settings(True)
         self.layer_ops: dict[str, Operation] = {}
         self.overrides: dict[str, ContourOverride] = {}
+        self.placement = Placement()
+        self.placement_bbox = None
+        self.placement_offset = (0.0, 0.0)
+        self.origin_marker = None
         self.sidecar_data = SidecarData()
         self.toolpath = Toolpath()
         self.warnings: list[DxfWarning] = []
@@ -124,6 +135,7 @@ class DxfWorkspaceState:
         if error:
             self.sidecar_warnings.append(error)
         self.sidecar_data = sidecar
+        self.placement = copy.deepcopy(sidecar.placement)
 
         if sidecar.lead_settings is not None:
             self.settings.lead_settings = sidecar.lead_settings
@@ -198,6 +210,7 @@ class DxfWorkspaceState:
             copy.deepcopy(self.layer_ops),
             copy.deepcopy(self.overrides),
             copy.deepcopy(self.settings),
+            copy.deepcopy(self.placement),
         )
 
     def _push_undo(self) -> None:
@@ -209,7 +222,7 @@ class DxfWorkspaceState:
         self._redo_stack.clear()
 
     def _restore(self, snapshot) -> None:
-        self.layer_ops, self.overrides, self.settings = snapshot
+        self.layer_ops, self.overrides, self.settings, self.placement = snapshot
         self.regenerate()
         self._persist()
         self._save_presets()
@@ -244,6 +257,7 @@ class DxfWorkspaceState:
                 if not override.is_empty()
             },
             lead_settings=copy.deepcopy(self.settings.lead_settings),
+            placement=copy.deepcopy(self.placement),
         )
         error = save_sidecar(self.source_path, data)
         self.sidecar_error = error
@@ -267,6 +281,9 @@ class DxfWorkspaceState:
         if self.model is None:
             self.toolpath = Toolpath()
             self.warnings = []
+            self.placement_bbox = None
+            self.placement_offset = (0.0, 0.0)
+            self.origin_marker = None
             return self.toolpath
         for layer in self.model.layers:
             layer.operation = self.layer_ops.get(layer.name, layer.operation)
@@ -278,12 +295,21 @@ class DxfWorkspaceState:
             self.settings,
             overrides=self.overrides,
         )
+        self.placement_bbox = cut_bbox(self.model, self.overrides)
+        self.placement_offset = placement_translation(
+            self.placement, self.placement_bbox
+        )
+        self.origin_marker = origin_marker_point(
+            self.placement, self.placement_bbox
+        )
         self.warnings = list(self.toolpath.warnings)
         return self.toolpath
 
     def generate_lines(self) -> list[str]:
         self.regenerate()
-        return emit_gcode(self.toolpath, self.process)
+        dx, dy = self.placement_offset
+        placed = translate_toolpath(self.toolpath, dx, dy)
+        return emit_gcode(placed, self.process)
 
     # -- Mutations ------------------------------------------------------------
 
@@ -301,6 +327,17 @@ class DxfWorkspaceState:
         if regenerate and self.model is not None:
             self.regenerate()
         return changed
+
+    def set_placement(self, placement: Placement) -> None:
+        if self.model is None:
+            self.placement = copy.deepcopy(placement)
+            return
+        if placement == self.placement:
+            return
+        self._push_undo()
+        self.placement = copy.deepcopy(placement)
+        self.regenerate()
+        self._persist()
 
     def set_layer_operation(self, layer_name: str, operation: Operation) -> None:
         if self.model is None:

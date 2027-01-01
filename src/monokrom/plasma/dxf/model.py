@@ -29,6 +29,23 @@ class LeadType(str, Enum):
     OVERBURN = "overburn"
 
 
+class PlacementMode(str, Enum):
+    DXF_ORIGIN = "dxf_origin"
+    BOTTOM_LEFT = "bottom_left"
+    BOTTOM_RIGHT = "bottom_right"
+    TOP_LEFT = "top_left"
+    TOP_RIGHT = "top_right"
+    CENTER = "center"
+    CUSTOM_OFFSET = "custom_offset"
+
+
+@dataclass
+class Placement:
+    mode: PlacementMode = PlacementMode.DXF_ORIGIN
+    offset_x: float = 0.0
+    offset_y: float = 0.0
+
+
 @dataclass(frozen=True)
 class LeadSettings:
     """Lead-in/lead-out defaults. All lengths are in machine units."""
