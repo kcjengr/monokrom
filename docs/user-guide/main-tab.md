@@ -142,7 +142,7 @@ A group of four large buttons provides direct plasma-process controls:
 
 | Button | Function |
 |--------|----------|
-| **TORCH ENABLE** | Enable the torch |
+| **TORCH ENABLE** | Enable the torch. Selecting it also deactivates **DRY RUN** |
 | **THC ENABLE** | Enable Thermal Height Control (see [Settings](settings.md)) |
 | **VELOCITY ANTI DIVE** | Prevent unwanted torch movement during velocity changes |
 | **VOID ANTI DIVE** | Prevent unwanted torch movement when a void is detected |
@@ -175,10 +175,12 @@ The lower portion contains paired utility buttons:
 | **LOAD NEWEST FILE** | Load the most recently used file |
 | **PULSE TORCH** | Pulse the torch |
 | **PIERCE ONLY** | Pierce-only test mode |
-| **DRY RUN** | Non-cutting program test mode |
+| **DRY RUN** | Non-cutting program test mode. Selecting it also disables **TORCH ENABLE** |
 | **EXAMPLE USER 1** | Configurable user function |
 | **EXAMPLE USER 2** | Configurable user function |
 | **LASER OFF** | Disable the alignment laser |
+
+**TORCH ENABLE** and **DRY RUN** are a mutually exclusive pair: selecting **TORCH ENABLE** enables the torch and clears **DRY RUN**, while selecting **DRY RUN** enables dry-run mode and disables the torch. Clicking the already-active button again does not toggle it off; select the other button to switch modes.
 
 Several blank button positions may be reserved for configurable or future user functions.
 
