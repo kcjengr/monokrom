@@ -1,20 +1,22 @@
 """QGraphicsView 2D renderer/editor for the DXF toolpath model."""
 from __future__ import annotations
 
-from math import degrees
+from math import atan2, degrees
 from typing import Optional
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
     QGraphicsItem,
     QGraphicsPathItem,
+    QGraphicsPolygonItem,
     QGraphicsScene,
     QGraphicsSimpleTextItem,
     QGraphicsView,
 )
 
+from ..dxf.annotation import arrow_placements, arrow_size
 from ..dxf.geometry import (
     Arc,
     Circle,
@@ -35,6 +37,9 @@ SELECTED_COLOR = QColor("#ff4d4d")
 LEAD_IN_COLOR = QColor("#43d17a")
 LEAD_OUT_COLOR = QColor("#e08cff")
 PIERCE_COLOR = QColor("#ff3333")
+ARROW_OUTLINE_COLOR = QColor("#141414")
+KERF_BAND_ALPHA = 70
+SELECTED_KERF_BAND_ALPHA = 130
 
 
 def _scene_point(p: Point) -> QPointF:
@@ -92,8 +97,11 @@ class ToolpathView(QGraphicsView):
         self._toolpath: Optional[Toolpath] = None
         self._model: Optional[DxfModel] = None
         self._selected_id: Optional[str] = None
+        self._kerf_width = 0.0
         self._cut_items: dict[str, QGraphicsPathItem] = {}
         self._cut_map: dict[str, ToolpathCut] = {}
+        self._kerf_items: dict[str, QGraphicsPathItem] = {}
+        self._arrow_items: dict[str, list[QGraphicsPolygonItem]] = {}
         self._start_markers: dict[str, QGraphicsEllipseItem] = {}
         self._drag_contour_id: Optional[str] = None
         self._drag_marker: Optional[QGraphicsEllipseItem] = None
@@ -111,10 +119,12 @@ class ToolpathView(QGraphicsView):
         toolpath: Optional[Toolpath],
         selected_id: Optional[str] = None,
         fit: bool = False,
+        kerf_width: float = 0.0,
     ) -> None:
         self._model = model
         self._toolpath = toolpath
         self._selected_id = selected_id
+        self._kerf_width = max(0.0, float(kerf_width))
         self._rebuild_scene()
         if fit or not self._has_fitted:
             if self.isVisible() and self.viewport().width() > 10 and self.viewport().height() > 10:
@@ -131,9 +141,7 @@ class ToolpathView(QGraphicsView):
         self._rebuild_scene()
 
     def select_contour(self, contour_id: Optional[str]) -> None:
-        self._selected_id = contour_id
-        for cid, item in self._cut_items.items():
-            item.setPen(self._pen_for_contour(cid, selected=(cid == contour_id)))
+        self._apply_selection_style(contour_id)
 
     def fit_contents(self) -> None:
         rect = self.scene().itemsBoundingRect()
@@ -163,33 +171,81 @@ class ToolpathView(QGraphicsView):
 
     # -- Scene construction ---------------------------------------------------
 
+    @staticmethod
+    def _role_color(cut: Optional[ToolpathCut]) -> QColor:
+        if cut is not None and cut.role is Role.HOLE:
+            return QColor(HOLE_COLOR)
+        if cut is not None and cut.role is Role.OPEN:
+            return QColor(OPEN_COLOR)
+        return QColor(OUTER_COLOR)
+
     def _pen_for_contour(self, contour_id: str, selected: bool = False) -> QPen:
         cut = self._cut_map.get(contour_id)
-        if selected:
-            color = SELECTED_COLOR
-            width = 3
-        elif cut is None:
-            color = OUTER_COLOR
-            width = 2
-        elif cut.role is Role.HOLE:
-            color = HOLE_COLOR
-            width = 2
-        elif cut.role is Role.OPEN:
-            color = OPEN_COLOR
-            width = 2
-        else:
-            color = OUTER_COLOR
-            width = 2
+        color = QColor(SELECTED_COLOR) if selected else self._role_color(cut)
         pen = QPen(color)
         pen.setCosmetic(True)
-        pen.setWidth(width)
+        pen.setWidth(3 if selected else 2)
         return pen
+
+    def _band_pen(self, contour_id: str, selected: bool = False) -> QPen:
+        cut = self._cut_map.get(contour_id)
+        color = QColor(SELECTED_COLOR) if selected else self._role_color(cut)
+        color.setAlpha(SELECTED_KERF_BAND_ALPHA if selected else KERF_BAND_ALPHA)
+        pen = QPen(color)
+        pen.setCosmetic(False)
+        pen.setWidthF(max(self._kerf_width, 1e-6))
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        return pen
+
+    def _apply_selection_style(self, contour_id: Optional[str]) -> None:
+        self._selected_id = contour_id
+        for cid, item in self._cut_items.items():
+            selected = cid == contour_id
+            item.setPen(self._pen_for_contour(cid, selected=selected))
+            band = self._kerf_items.get(cid)
+            if band is not None:
+                band.setPen(self._band_pen(cid, selected=selected))
+            cut = self._cut_map.get(cid)
+            color = QColor(SELECTED_COLOR) if selected else self._role_color(cut)
+            for arrow in self._arrow_items.get(cid, []):
+                arrow.setBrush(QBrush(color))
+
+    def _make_arrow_item(
+        self,
+        point: Point,
+        tangent: Point,
+        length: float,
+        color: QColor,
+    ) -> QGraphicsPolygonItem:
+        half_width = length * 0.3
+        tip = length * 0.55
+        back = -length * 0.45
+        polygon = QPolygonF(
+            [
+                QPointF(tip, 0.0),
+                QPointF(back, half_width),
+                QPointF(back, -half_width),
+            ]
+        )
+        item = QGraphicsPolygonItem(polygon)
+        item.setPos(_scene_point(point))
+        item.setRotation(degrees(atan2(-tangent.y, tangent.x)))
+        item.setBrush(QBrush(color))
+        outline = QPen(ARROW_OUTLINE_COLOR)
+        outline.setCosmetic(True)
+        outline.setWidth(1)
+        item.setPen(outline)
+        item.setZValue(3.5)
+        return item
 
     def _rebuild_scene(self) -> None:
         scene = self.scene()
         scene.clear()
         self._cut_items.clear()
         self._cut_map.clear()
+        self._kerf_items.clear()
+        self._arrow_items.clear()
         self._start_markers.clear()
         self._drag_contour_id = None
         self._drag_marker = None
@@ -213,17 +269,48 @@ class ToolpathView(QGraphicsView):
 
         extent = 1.0
         if self._toolpath is not None:
-            for cut in self._toolpath.cuts:
-                self._cut_map[cut.contour_id] = cut
-                path = primitives_path(cut.segments)
-                item = QGraphicsPathItem(path)
-                item.setPen(self._pen_for_contour(cut.contour_id, cut.contour_id == self._selected_id))
-                item.setData(0, ("cut", cut.contour_id))
-                item.setZValue(2)
-                scene.addItem(item)
-                self._cut_items[cut.contour_id] = item
+            cut_paths = {
+                cut.contour_id: primitives_path(cut.segments)
+                for cut in self._toolpath.cuts
+            }
+            for path in cut_paths.values():
                 bounds = path.boundingRect()
                 extent = max(extent, bounds.width(), bounds.height())
+            for cut in self._toolpath.cuts:
+                self._cut_map[cut.contour_id] = cut
+            arrow_length = arrow_size(self._kerf_width, extent)
+            arrow_spacing = max(
+                extent * 0.22, max(self._kerf_width, 0.0) * 12.0, 1e-6
+            )
+
+            for cut in self._toolpath.cuts:
+                contour_id = cut.contour_id
+                selected = contour_id == self._selected_id
+                path = cut_paths[contour_id]
+                if self._kerf_width > 0.0:
+                    band = QGraphicsPathItem(path)
+                    band.setPen(self._band_pen(contour_id, selected=selected))
+                    band.setZValue(1)
+                    scene.addItem(band)
+                    self._kerf_items[contour_id] = band
+                item = QGraphicsPathItem(path)
+                item.setPen(self._pen_for_contour(contour_id, selected=selected))
+                item.setData(0, ("cut", contour_id))
+                item.setZValue(2)
+                scene.addItem(item)
+                self._cut_items[contour_id] = item
+
+                arrow_color = (
+                    QColor(SELECTED_COLOR) if selected else self._role_color(cut)
+                )
+                arrows: list[QGraphicsPolygonItem] = []
+                for point, tangent in arrow_placements(cut, arrow_spacing):
+                    arrow = self._make_arrow_item(
+                        point, tangent, arrow_length, arrow_color
+                    )
+                    scene.addItem(arrow)
+                    arrows.append(arrow)
+                self._arrow_items[contour_id] = arrows
 
                 for lead, color in ((cut.lead_in, LEAD_IN_COLOR), (cut.lead_out, LEAD_OUT_COLOR)):
                     if lead is not None and lead.segments:
@@ -235,7 +322,7 @@ class ToolpathView(QGraphicsView):
                         pen.setStyle(Qt.PenStyle.DashDotLine)
                         lead_item.setPen(pen)
                         lead_item.setZValue(3)
-                        lead_item.setData(0, ("lead", cut.contour_id))
+                        lead_item.setData(0, ("lead", contour_id))
                         scene.addItem(lead_item)
                         if lead.pierce_point is not None:
                             pierce = QGraphicsEllipseItem(-2, -2, 4, 4)
@@ -247,7 +334,7 @@ class ToolpathView(QGraphicsView):
                             pierce.setPen(QPen(PIERCE_COLOR))
                             pierce.setBrush(QBrush(PIERCE_COLOR))
                             pierce.setZValue(4)
-                            pierce.setData(0, ("pierce", cut.contour_id))
+                            pierce.setData(0, ("pierce", contour_id))
                             scene.addItem(pierce)
 
                 # Cut order label at the start point.
@@ -273,11 +360,11 @@ class ToolpathView(QGraphicsView):
                 marker.setBrush(QBrush(QColor("#ffe66d")))
                 marker.setPen(QPen(QColor("#222222")))
                 marker.setZValue(10)
-                marker.setData(0, ("marker", cut.contour_id))
+                marker.setData(0, ("marker", contour_id))
                 if cut.closed:
                     marker.setCursor(Qt.CursorShape.PointingHandCursor)
                 scene.addItem(marker)
-                self._start_markers[cut.contour_id] = marker
+                self._start_markers[contour_id] = marker
 
         rect = scene.itemsBoundingRect()
         if not rect.isNull():
@@ -326,9 +413,7 @@ class ToolpathView(QGraphicsView):
         return best_id
 
     def _select_contour_item(self, contour_id: str) -> None:
-        self._selected_id = contour_id
-        for cid, item in self._cut_items.items():
-            item.setPen(self._pen_for_contour(cid, selected=(cid == contour_id)))
+        self._apply_selection_style(contour_id)
 
     def mousePressEvent(self, event) -> None:
         if event.button() in (Qt.MouseButton.MiddleButton, Qt.MouseButton.RightButton):

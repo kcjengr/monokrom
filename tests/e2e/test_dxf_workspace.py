@@ -167,6 +167,36 @@ def test_contour_selection_switches_between_nested_contours(
     )
 
 
+def test_toolpath_view_draws_kerf_band_and_direction_arrows(
+    vcp, machine_on, tmp_path
+):
+    path = _write_dxf(tmp_path / "view.dxf")
+    workspace = vcp.dxf_workspace
+    vcp.mainTabWidget.setCurrentWidget(vcp.tab_dxf)
+    process_events(0.05)
+    workspace._load_dxf(str(path))
+    process_events(0.1)
+
+    view = workspace.view
+    kerf = workspace.state.process.kerf
+    cuts = workspace.state.toolpath.cuts
+    assert kerf > 0
+    assert view._kerf_width == pytest.approx(kerf)
+    assert len(view._kerf_items) == len(cuts)
+    for band in view._kerf_items.values():
+        pen = band.pen()
+        assert not pen.isCosmetic()
+        assert pen.widthF() == pytest.approx(kerf)
+    for cut in cuts:
+        assert view._arrow_items.get(cut.contour_id)
+
+    # The open slit runs diagonally from (0, 0) to (20, 20), so its arrow
+    # points north-east; in scene coordinates (Y flipped) that is -45 degrees.
+    open_cut = next(c for c in cuts if c.role.value == "open")
+    arrows = view._arrow_items[open_cut.contour_id]
+    assert arrows[0].rotation() == pytest.approx(-45.0, abs=1.0)
+
+
 def test_dxf_export_writes_sibling_ngc(vcp, machine_on, tmp_path):
     path = _write_dxf(tmp_path / "exported.dxf")
     expected = tmp_path / "exported.ngc"

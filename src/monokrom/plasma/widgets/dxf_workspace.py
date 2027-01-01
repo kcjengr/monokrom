@@ -209,6 +209,7 @@ class DxfWorkspace(QWidget):
                 self.state.toolpath,
                 self.state.selected_contour_id,
                 fit=fit,
+                kerf_width=self.state.process.kerf,
             )
         finally:
             self._updating = False
@@ -223,6 +224,7 @@ class DxfWorkspace(QWidget):
                 self.state.toolpath,
                 self.state.selected_contour_id,
                 fit=False,
+                kerf_width=self.state.process.kerf,
             )
         finally:
             self._updating = False
