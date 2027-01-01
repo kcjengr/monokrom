@@ -78,7 +78,8 @@
          </size>
         </property>
         <property name="text">
-         <string>Generate G-code</string>
+         <string>Generate
+G-Code</string>
         </property>
        </widget>
       </item>
@@ -103,7 +104,8 @@
          </size>
         </property>
         <property name="text">
-         <string>Export G-code...</string>
+         <string>Export
+G-Code</string>
         </property>
        </widget>
       </item>
