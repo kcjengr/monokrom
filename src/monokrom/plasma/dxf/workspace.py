@@ -358,25 +358,47 @@ class DxfWorkspaceState:
             overrides=self.overrides,
         )
         self.perforation_layouts = {}
-        for contour_id, override in self.overrides.items():
-            cut_style = override.cut_style
-            contour = self.contour(contour_id)
+        layers_by_name = {layer.name: layer for layer in self.model.layers}
+        for contour in self.model.contours:
+            contour_id = contour.id
+            override = self.overrides.get(contour_id)
+            contour_cut_style = (
+                override.cut_style if override is not None else None
+            )
+            layer = layers_by_name.get(contour.layer)
+            layer_cut_style = (
+                layer.defaults.cut_style if layer is not None else None
+            )
+            if contour_cut_style is not None:
+                effective_style = contour_cut_style
+                count_is_explicit = True
+            elif layer_cut_style is not None:
+                effective_style = layer_cut_style
+                count_is_explicit = False
+            else:
+                continue
             if (
-                cut_style is None
-                or cut_style.style is not CutStyle.PERFORATE
-                or contour is None
+                effective_style.style is not CutStyle.PERFORATE
                 or contour.closed
             ):
                 continue
-            settings = cut_style.perforate
+            settings = effective_style.perforate
+            length = segments_length(contour.segments)
+            requested_count = (
+                settings.cut_count
+                if count_is_explicit
+                else default_cut_count(
+                    length, settings.cut_size, settings.placement
+                )
+            )
             layout = calculate_layout(
-                segments_length(contour.segments),
+                length,
                 settings.cut_size,
-                settings.cut_count,
+                requested_count,
                 settings.placement,
             )
             self.perforation_layouts[contour_id] = layout
-            if settings.cut_count != layout.count:
+            if count_is_explicit and settings.cut_count != layout.count:
                 settings.cut_count = layout.count
         self.placement_bbox = cut_bbox(self.model, self.overrides)
         self.placement_offset = placement_translation(

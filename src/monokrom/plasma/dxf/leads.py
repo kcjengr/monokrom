@@ -60,10 +60,31 @@ class EffectiveLeadOut:
     overburn_length: float
 
 
+def _merge_lead_overrides(
+    base: Optional[LeadOverride], override: Optional[LeadOverride]
+) -> LeadOverride:
+    if base is None:
+        return override or LeadOverride()
+    if override is None:
+        return base
+    return LeadOverride(
+        enabled=(
+            override.enabled if override.enabled is not None else base.enabled
+        ),
+        type=override.type if override.type is not None else base.type,
+        length=override.length if override.length is not None else base.length,
+        radius=override.radius if override.radius is not None else base.radius,
+        angle=override.angle if override.angle is not None else base.angle,
+        sweep=override.sweep if override.sweep is not None else base.sweep,
+    )
+
+
 def effective_lead_in(
-    settings: LeadSettings, override: Optional[LeadOverride] = None
+    settings: LeadSettings,
+    override: Optional[LeadOverride] = None,
+    layer_override: Optional[LeadOverride] = None,
 ) -> EffectiveLeadIn:
-    override = override or LeadOverride()
+    override = _merge_lead_overrides(layer_override, override)
     return EffectiveLeadIn(
         enabled=override.enabled if override.enabled is not None else settings.lead_in_enabled,
         type=override.type if override.type is not None else settings.lead_in_type,
@@ -75,9 +96,11 @@ def effective_lead_in(
 
 
 def effective_lead_out(
-    settings: LeadSettings, override: Optional[LeadOverride] = None
+    settings: LeadSettings,
+    override: Optional[LeadOverride] = None,
+    layer_override: Optional[LeadOverride] = None,
 ) -> EffectiveLeadOut:
-    override = override or LeadOverride()
+    override = _merge_lead_overrides(layer_override, override)
     return EffectiveLeadOut(
         enabled=override.enabled if override.enabled is not None else settings.lead_out_enabled,
         type=override.type if override.type is not None else settings.lead_out_type,
@@ -348,10 +371,16 @@ def place_leads(
     flatten_tolerance: float,
     scrap_left: bool = True,
     manual_anchor: Optional[float] = None,
+    layer_lead_in: Optional[LeadOverride] = None,
+    layer_lead_out: Optional[LeadOverride] = None,
 ) -> LeadPlacementResult:
     override = override or ContourOverride()
-    lead_in_settings = effective_lead_in(settings, override.lead_in)
-    lead_out_settings = effective_lead_out(settings, override.lead_out)
+    lead_in_settings = effective_lead_in(
+        settings, override.lead_in, layer_lead_in
+    )
+    lead_out_settings = effective_lead_out(
+        settings, override.lead_out, layer_lead_out
+    )
     warnings: list[str] = []
 
     if cut.closed:

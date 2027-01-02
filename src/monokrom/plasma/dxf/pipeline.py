@@ -23,6 +23,7 @@ from .offset import offset_contour
 from .order import order_cuts
 from .perforate import (
     calculate_layout,
+    default_cut_count,
     perforate_segments,
     perforation_gaps,
     segments_length,
@@ -126,10 +127,22 @@ def build_toolpath(
         cut_style = CutStyle.NORMAL
         perforate_count = 0
         perforate_gap = 0.0
-        cut_override = override.cut_style if override is not None else None
+        contour_cut_style = override.cut_style if override is not None else None
+        layer_cut_style = (
+            layer_info.defaults.cut_style if layer_info is not None else None
+        )
+        if contour_cut_style is not None:
+            effective_style_override = contour_cut_style
+            count_is_explicit = True
+        elif layer_cut_style is not None:
+            effective_style_override = layer_cut_style
+            count_is_explicit = False
+        else:
+            effective_style_override = None
+            count_is_explicit = False
         if (
-            cut_override is not None
-            and cut_override.style is CutStyle.PERFORATE
+            effective_style_override is not None
+            and effective_style_override.style is CutStyle.PERFORATE
         ):
             if contour.closed:
                 warnings.append(
@@ -142,11 +155,18 @@ def build_toolpath(
                 )
             else:
                 length = segments_length(offset_segments)
+                perf_settings = effective_style_override.perforate
+                if count_is_explicit:
+                    requested_count = perf_settings.cut_count
+                else:
+                    requested_count = default_cut_count(
+                        length, perf_settings.cut_size, perf_settings.placement
+                    )
                 layout = calculate_layout(
                     length,
-                    cut_override.perforate.cut_size,
-                    cut_override.perforate.cut_count,
-                    cut_override.perforate.placement,
+                    perf_settings.cut_size,
+                    requested_count,
+                    perf_settings.placement,
                 )
                 for message in layout.warnings:
                     warnings.append(
@@ -204,6 +224,10 @@ def build_toolpath(
                 cut.lead_out = None
                 continue
             override = overrides.get(cut.contour_id)
+            layer_info = layers_by_name.get(cut.layer)
+            layer_defaults = (
+                layer_info.defaults if layer_info is not None else None
+            )
             result = place_leads(
                 cut,
                 settings.lead_settings,
@@ -212,6 +236,12 @@ def build_toolpath(
                 collision,
                 settings.collision_flatten_tolerance,
                 scrap_left=scrap_left_by_id.get(cut.contour_id, True),
+                layer_lead_in=(
+                    layer_defaults.lead_in if layer_defaults is not None else None
+                ),
+                layer_lead_out=(
+                    layer_defaults.lead_out if layer_defaults is not None else None
+                ),
             )
             cut.start_fraction = result.start_fraction
             cut.lead_in = result.lead_in if result.lead_in and result.lead_in.segments else None

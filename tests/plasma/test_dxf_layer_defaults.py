@@ -4,22 +4,32 @@ import copy
 import ezdxf
 import pytest
 
+from monokrom.plasma.dxf.geometry import Line, Point, distance
+from monokrom.plasma.dxf.leads import effective_lead_in
 from monokrom.plasma.dxf.model import (
+    Contour,
+    ContourOverride,
     CutStyle,
     CutStyleOverride,
+    DxfModel,
     LayerDefaults,
+    LayerInfo,
     LeadOverride,
+    LeadSettings,
     LeadType,
+    Operation,
     PerforatePlacement,
     PerforateSettings,
     ProcessSnapshot,
 )
+from monokrom.plasma.dxf.pipeline import build_toolpath
 from monokrom.plasma.dxf.presets import Presets, load_presets, save_presets
 from monokrom.plasma.dxf.project import SidecarData, load_sidecar, save_sidecar
 from monokrom.plasma.dxf.serialize import (
     layer_defaults_from_dict,
     layer_defaults_to_dict,
 )
+from monokrom.plasma.dxf.settings import default_generation_settings
 from monokrom.plasma.dxf.workspace import DxfWorkspaceState
 
 
@@ -79,6 +89,159 @@ def _write_dxf(tmp_path, name="part.dxf"):
     path = tmp_path / name
     doc.saveas(path)
     return path
+
+
+def _open_model(length=100.0, defaults=None):
+    contour = Contour(
+        id="slit",
+        layer="CUT",
+        segments=[Line(Point(0, 0), Point(length, 0))],
+        closed=False,
+        index=0,
+        operation=Operation.CUT,
+    )
+    layer = LayerInfo(
+        "CUT",
+        entity_count=1,
+        defaults=defaults or LayerDefaults(),
+    )
+    return DxfModel(
+        source_path="test.dxf",
+        source_units="mm",
+        machine_metric=True,
+        layers=[layer],
+        contours=[contour],
+    )
+
+
+def test_layer_default_cut_style_perforate_auto_counts_per_contour():
+    defaults = LayerDefaults(
+        cut_style=CutStyleOverride(
+            style=CutStyle.PERFORATE,
+            perforate=PerforateSettings(
+                cut_size=20.0,
+                cut_count=99,
+                placement=PerforatePlacement.CENTER,
+            ),
+        )
+    )
+    model = _open_model(100.0, defaults)
+    process = ProcessSnapshot(metric=True, kerf=2.0)
+    toolpath = build_toolpath(
+        model, process, default_generation_settings(True)
+    )
+    cut = toolpath.cuts[0]
+    assert cut.cut_style is CutStyle.PERFORATE
+    # Layer defaults auto-calculate count per contour (ignoring stored count).
+    assert cut.perforate_count == 3
+    assert cut.perforate_gap == pytest.approx(10.0)
+    assert not toolpath.warnings
+
+    # Explicit Normal override on the contour overrides the layer default.
+    model2 = _open_model(100.0, defaults)
+    toolpath2 = build_toolpath(
+        model2,
+        process,
+        default_generation_settings(True),
+        overrides={
+            "slit": ContourOverride(
+                cut_style=CutStyleOverride(style=CutStyle.NORMAL)
+            )
+        },
+    )
+    assert toolpath2.cuts[0].cut_style is CutStyle.NORMAL
+    assert toolpath2.cuts[0].cut_runs is None
+
+    # Explicit Perforate override keeps its pinned count.
+    model3 = _open_model(100.0, defaults)
+    toolpath3 = build_toolpath(
+        model3,
+        process,
+        default_generation_settings(True),
+        overrides={
+            "slit": ContourOverride(
+                cut_style=CutStyleOverride(
+                    style=CutStyle.PERFORATE,
+                    perforate=PerforateSettings(
+                        cut_size=20.0,
+                        cut_count=1,
+                        placement=PerforatePlacement.CENTER,
+                    ),
+                )
+            )
+        },
+    )
+    assert toolpath3.cuts[0].perforate_count == 1
+
+
+def test_layer_default_cut_style_perforate_skips_closed_contours():
+    defaults = LayerDefaults(
+        cut_style=CutStyleOverride(
+            style=CutStyle.PERFORATE,
+            perforate=PerforateSettings(cut_size=20.0),
+        )
+    )
+    contour = Contour(
+        id="closed",
+        layer="CUT",
+        segments=[
+            Line(Point(0, 0), Point(50, 0)),
+            Line(Point(50, 0), Point(50, 50)),
+            Line(Point(50, 50), Point(0, 50)),
+            Line(Point(0, 50), Point(0, 0)),
+        ],
+        closed=True,
+        index=0,
+        operation=Operation.CUT,
+    )
+    model = DxfModel(
+        source_path="test.dxf",
+        source_units="mm",
+        machine_metric=True,
+        layers=[LayerInfo("CUT", entity_count=1, defaults=defaults)],
+        contours=[contour],
+    )
+    toolpath = build_toolpath(
+        model,
+        ProcessSnapshot(metric=True, kerf=2.0),
+        default_generation_settings(True),
+    )
+    assert toolpath.cuts[0].cut_style is CutStyle.NORMAL
+    assert any(w.code == "perforation_closed" for w in toolpath.warnings)
+
+
+def test_layer_default_lead_overrides_precedence():
+    settings = LeadSettings(lead_in_type=LeadType.LINE_TANGENT, lead_in_length=4.0)
+    layer_override = LeadOverride(enabled=True, type=LeadType.LINE_ANGLED, length=10.0, angle=30.0)
+    contour_override = LeadOverride(length=2.0)
+    effective = effective_lead_in(settings, contour_override, layer_override)
+    assert effective.enabled is True
+    assert effective.type is LeadType.LINE_ANGLED
+    assert effective.length == pytest.approx(2.0)
+    assert effective.angle == pytest.approx(30.0)
+
+    defaults = LayerDefaults(lead_in=layer_override)
+    model = _open_model(100.0, defaults)
+    process = ProcessSnapshot(metric=True, kerf=2.0)
+    toolpath = build_toolpath(
+        model, process, default_generation_settings(True)
+    )
+    lead = toolpath.cuts[0].lead_in
+    assert lead is not None and lead.segments
+    segment = lead.segments[0]
+    assert distance(segment.start, segment.end) == pytest.approx(10.0)
+
+    model2 = _open_model(100.0, defaults)
+    toolpath2 = build_toolpath(
+        model2,
+        process,
+        default_generation_settings(True),
+        overrides={"slit": ContourOverride(lead_in=contour_override)},
+    )
+    lead2 = toolpath2.cuts[0].lead_in
+    assert lead2 is not None and lead2.segments
+    segment2 = lead2.segments[0]
+    assert distance(segment2.start, segment2.end) == pytest.approx(2.0)
 
 
 def test_state_layer_defaults_undo_sidecar_preset_and_reload(tmp_path):
