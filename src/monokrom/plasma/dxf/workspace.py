@@ -721,9 +721,40 @@ class DxfWorkspaceState:
         ids = [cid for cid in contour_ids if self.contour(cid) is not None]
         if not ids:
             return
+        if not any(contour_id in self.overrides for contour_id in ids):
+            return
         self._push_undo()
         for contour_id in ids:
             self.overrides.pop(contour_id, None)
+        self.regenerate()
+        self._persist()
+
+    def batch_clear_override_section(
+        self, contour_ids, section: str
+    ) -> None:
+        if self.model is None or section not in (
+            "lead_in",
+            "lead_out",
+            "cut_style",
+        ):
+            return
+        ids = [cid for cid in contour_ids if self.contour(cid) is not None]
+        updates: dict[str, ContourOverride] = {}
+        for contour_id in ids:
+            override = self.overrides.get(contour_id)
+            if override is None or getattr(override, section) is None:
+                continue
+            cleared = copy.deepcopy(override)
+            setattr(cleared, section, None)
+            updates[contour_id] = cleared
+        if not updates:
+            return
+        self._push_undo()
+        for contour_id, override in updates.items():
+            if override.is_empty():
+                self.overrides.pop(contour_id, None)
+            else:
+                self.overrides[contour_id] = override
         self.regenerate()
         self._persist()
 

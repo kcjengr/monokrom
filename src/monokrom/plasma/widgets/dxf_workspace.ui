@@ -890,8 +890,11 @@ Select</string>
                 <layout class="QHBoxLayout" name="selected_buttons2_layout">
                  <item>
                   <widget class="QPushButton" name="btn_reset_contour">
+                   <property name="toolTip">
+                    <string>Remove all per-contour overrides (leads, cut style, ignore, reverse, role, and anchor)</string>
+                   </property>
                    <property name="text">
-                    <string>Reset contour</string>
+                    <string>Clear all overrides</string>
                    </property>
                   </widget>
                  </item>
@@ -1022,6 +1025,26 @@ Select</string>
                     </layout>
                    </item>
                    <item>
+                    <widget class="QLabel" name="lbl_lead_in_status">
+                     <property name="text">
+                      <string>Using layer/global lead defaults.</string>
+                     </property>
+                     <property name="wordWrap">
+                      <bool>true</bool>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QPushButton" name="btn_reset_lead_in">
+                     <property name="toolTip">
+                      <string>Remove the per-contour Lead In override so it inherits layer/global defaults</string>
+                     </property>
+                     <property name="text">
+                      <string>Use defaults</string>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
                     <spacer name="lead_in_spacer">
                      <property name="orientation">
                       <enum>Qt::Orientation::Vertical</enum>
@@ -1126,6 +1149,26 @@ Select</string>
                     </layout>
                    </item>
                    <item>
+                    <widget class="QLabel" name="lbl_lead_out_status">
+                     <property name="text">
+                      <string>Using layer/global lead defaults.</string>
+                     </property>
+                     <property name="wordWrap">
+                      <bool>true</bool>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QPushButton" name="btn_reset_lead_out">
+                     <property name="toolTip">
+                      <string>Remove the per-contour Lead Out override so it inherits layer/global defaults</string>
+                     </property>
+                     <property name="text">
+                      <string>Use defaults</string>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
                     <spacer name="lead_out_spacer">
                      <property name="orientation">
                       <enum>Qt::Orientation::Vertical</enum>
@@ -1158,6 +1201,16 @@ Select</string>
                       <widget class="QComboBox" name="cmb_cut_style"/>
                      </item>
                     </layout>
+                   </item>
+                   <item>
+                    <widget class="QLabel" name="lbl_cut_style_status">
+                     <property name="text">
+                      <string>Using layer/global cut style defaults.</string>
+                     </property>
+                     <property name="wordWrap">
+                      <bool>true</bool>
+                     </property>
+                    </widget>
                    </item>
                    <item>
                     <widget class="QStackedWidget" name="cut_style_stack">
@@ -1292,6 +1345,16 @@ Select</string>
                        </item>
                       </layout>
                      </widget>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QPushButton" name="btn_reset_cut_style">
+                     <property name="toolTip">
+                      <string>Remove the per-contour Cut Style override so it inherits layer/global defaults</string>
+                     </property>
+                     <property name="text">
+                      <string>Use defaults</string>
+                     </property>
                     </widget>
                    </item>
                   </layout>

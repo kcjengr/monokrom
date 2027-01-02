@@ -163,6 +163,7 @@ class DxfWorkspace(QWidget):
         self.btn_origin_reset.clicked.connect(self._reset_placement)
 
     def _setup_cut_style_controls(self) -> None:
+        self.cmb_cut_style.addItem("Use layer/global default", None)
         self.cmb_cut_style.addItem("Normal Cut", CutStyle.NORMAL.value)
         self.cmb_cut_style.addItem("Perforate", CutStyle.PERFORATE.value)
         self.cmb_cut_style.addItem("Tabs", "tabs")
@@ -331,6 +332,15 @@ class DxfWorkspace(QWidget):
         self.btn_reverse.clicked.connect(self._reverse_contour)
         self.btn_flip.clicked.connect(self._flip_contour)
         self.btn_reset_contour.clicked.connect(self._reset_contour)
+        self.btn_reset_lead_in.clicked.connect(
+            lambda: self._reset_override_section("lead_in")
+        )
+        self.btn_reset_lead_out.clicked.connect(
+            lambda: self._reset_override_section("lead_out")
+        )
+        self.btn_reset_cut_style.clicked.connect(
+            lambda: self._reset_override_section("cut_style")
+        )
 
         for widget in (
             self.chk_lead_in,
@@ -705,14 +715,11 @@ class DxfWorkspace(QWidget):
         if key == "ignored":
             return bool(override.ignored)
         if key == "cut_style":
-            effective = self.state.effective_cut_style(contour_id)
-            if (
-                contour is not None
-                and contour.closed
-                and effective.style is CutStyle.PERFORATE
-            ):
-                return CutStyle.NORMAL
-            return effective.style
+            return (
+                override.cut_style.style
+                if override.cut_style is not None
+                else None
+            )
         if key in ("perf_cut_size", "perf_cut_count", "perf_placement"):
             effective = self.state.effective_cut_style(contour_id)
             if (
@@ -796,11 +803,121 @@ class DxfWorkspace(QWidget):
                         controls["use_" + field], False, False
                     )
 
+    def _effective_cut_style_for_contour(self, contour_id: str) -> CutStyle:
+        effective = self.state.effective_cut_style(contour_id)
+        contour = self.state.contour(contour_id)
+        if (
+            contour is not None
+            and contour.closed
+            and effective.style is CutStyle.PERFORATE
+        ):
+            return CutStyle.NORMAL
+        return effective.style
+
+    def _layer_info_for_contour(self, contour_id: str):
+        contour = self.state.contour(contour_id)
+        if contour is None or self.state.model is None:
+            return None
+        for layer in self.state.model.layers:
+            if layer.name == contour.layer:
+                return layer
+        return None
+
+    @staticmethod
+    def _style_label(style: CutStyle) -> str:
+        if style is CutStyle.PERFORATE:
+            return "Perforate"
+        return "Normal Cut"
+
+    @staticmethod
+    def _has_lead_override(override: ContourOverride, side: str) -> bool:
+        lead = getattr(override, f"lead_{side}", None)
+        return lead is not None and not lead.is_empty()
+
+    def _update_override_status(self, ids: list[str]) -> None:
+        if len(ids) == 1:
+            contour_id = ids[0]
+            override = self.state.current_override(contour_id)
+            layer = self._layer_info_for_contour(contour_id)
+            for side, widget in (
+                ("in", self.lbl_lead_in_status),
+                ("out", self.lbl_lead_out_status),
+            ):
+                if self._has_lead_override(override, side):
+                    text = (
+                        "Contour override active. Use defaults to inherit "
+                        "layer/global settings."
+                    )
+                else:
+                    layer_lead = (
+                        getattr(layer.defaults, f"lead_{side}", None)
+                        if layer is not None
+                        else None
+                    )
+                    if layer_lead is not None and not layer_lead.is_empty():
+                        text = "Inheriting layer lead defaults."
+                    else:
+                        text = "Inheriting global lead defaults."
+                if (
+                    self._effective_cut_style_for_contour(contour_id)
+                    is CutStyle.PERFORATE
+                ):
+                    text += " Leads are suppressed while Perforate is active."
+                widget.setText(text)
+            if override.cut_style is not None:
+                text = (
+                    "Contour override active "
+                    f"({self._style_label(override.cut_style.style)})."
+                )
+            elif layer is not None and layer.defaults.cut_style is not None:
+                text = (
+                    "Inheriting layer cut style "
+                    f"({self._style_label(layer.defaults.cut_style.style)})."
+                )
+            else:
+                text = "Inheriting global cut style (Normal Cut)."
+            self.lbl_cut_style_status.setText(text)
+            return
+
+        for side, widget in (
+            ("in", self.lbl_lead_in_status),
+            ("out", self.lbl_lead_out_status),
+        ):
+            count = sum(
+                1
+                for contour_id in ids
+                if self._has_lead_override(
+                    self.state.current_override(contour_id), side
+                )
+            )
+            if count == 0:
+                text = "Inheriting layer/global lead defaults."
+            elif count == len(ids):
+                text = "Contour lead overrides active."
+            else:
+                text = "Mixed override state."
+            widget.setText(text)
+        style_count = sum(
+            1
+            for contour_id in ids
+            if self.state.current_override(contour_id).cut_style is not None
+        )
+        if style_count == 0:
+            text = "Inheriting layer/global cut style defaults."
+        elif style_count == len(ids):
+            text = "Contour cut style overrides active."
+        else:
+            text = "Mixed cut style override state."
+        self.lbl_cut_style_status.setText(text)
+
     def _refresh_selected(self) -> None:
         ids = self._selected_ids()
         if not ids:
             self.selected_group.setEnabled(False)
             self.selected_label.setText("Click a contour in the view")
+            self.lbl_lead_in_status.setText("Select a contour to edit overrides.")
+            self.lbl_lead_out_status.setText("Select a contour to edit overrides.")
+            self.lbl_cut_style_status.setText("Select a contour to edit overrides.")
             self._clear_selection_ui_state()
             self._reset_mixed_controls()
             return
@@ -906,19 +1023,13 @@ class DxfWorkspace(QWidget):
                 style_mixed,
                 None if style_mixed else self._field_value(primary_id, "cut_style"),
             )
-        all_perforate = all(
-            self._field_value(cid, "cut_style") is CutStyle.PERFORATE
-            for cid in ids
-        )
         any_perforate = any(
-            self._field_value(cid, "cut_style") is CutStyle.PERFORATE
+            self._effective_cut_style_for_contour(cid) is CutStyle.PERFORATE
             for cid in ids
         )
         self.cut_style_stack.setCurrentIndex(
             1 if (style_mixed or any_perforate) else 0
         )
-        self.selected_contour_tabs.setTabEnabled(0, not all_perforate)
-        self.selected_contour_tabs.setTabEnabled(1, not all_perforate)
 
         for key, spin, suffix in (
             ("perf_cut_size", self.spin_perforate_cut_size, f" {unit}"),
@@ -942,6 +1053,7 @@ class DxfWorkspace(QWidget):
             self.lbl_perforate_gap.setText("Mixed")
         else:
             self.lbl_perforate_gap.setText("-")
+        self._update_override_status(ids)
         self.btn_apply_selected.setEnabled(bool(self._staged_fields))
 
     def _widget_field_value(self, key: str):
@@ -952,8 +1064,10 @@ class DxfWorkspace(QWidget):
             return state == Qt.CheckState.Checked
         if key == "cut_style":
             data = self.cmb_cut_style.currentData()
-            if data == MIXED_VALUE or data is None:
+            if data == MIXED_VALUE:
                 return _NO_CHANGE
+            if data is None:
+                return None
             try:
                 return CutStyle(str(data))
             except ValueError:
@@ -1010,6 +1124,9 @@ class DxfWorkspace(QWidget):
             override.ignored = bool(value)
             return
         if key == "cut_style":
+            if value is None:
+                override.cut_style = None
+                return
             style = value
             if style is CutStyle.NORMAL:
                 override.cut_style = CutStyleOverride(style=CutStyle.NORMAL)
@@ -1483,6 +1600,14 @@ class DxfWorkspace(QWidget):
         if not ids:
             return
         self.state.batch_reset(ids)
+        self._clear_selection_ui_state()
+        self._refresh_all(fit=False)
+
+    def _reset_override_section(self, section: str) -> None:
+        ids = self._selected_ids()
+        if not ids:
+            return
+        self.state.batch_clear_override_section(ids, section)
         self._clear_selection_ui_state()
         self._refresh_all(fit=False)
 

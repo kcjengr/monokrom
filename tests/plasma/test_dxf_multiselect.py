@@ -2,7 +2,15 @@
 import ezdxf
 import pytest
 
-from monokrom.plasma.dxf.model import Operation, ProcessSnapshot, Role
+from monokrom.plasma.dxf.model import (
+    ContourOverride,
+    CutStyle,
+    CutStyleOverride,
+    LeadOverride,
+    Operation,
+    ProcessSnapshot,
+    Role,
+)
 from monokrom.plasma.dxf.project import load_sidecar
 from monokrom.plasma.dxf.workspace import DxfWorkspaceState
 
@@ -97,3 +105,58 @@ def test_batch_ignore_reverse_flip_reset_single_undo(tmp_path):
     assert len(state.toolpath.cuts) == 3
     state.undo()
     assert state.current_override(outer.id).ignored is True
+
+
+def test_batch_clear_override_section_single_undo_and_noop(tmp_path):
+    state, _ = _state(tmp_path)
+    contours = state.model.contours
+    outer = next(c for c in contours if c.role is Role.OUTER)
+    holes = [c for c in contours if c.role is Role.HOLE]
+    state.apply_overrides(
+        {
+            outer.id: ContourOverride(
+                lead_in=LeadOverride(length=5.0),
+                cut_style=CutStyleOverride(style=CutStyle.PERFORATE),
+            ),
+            holes[0].id: ContourOverride(
+                lead_in=LeadOverride(length=6.0),
+                ignored=True,
+            ),
+            holes[1].id: ContourOverride(
+                lead_out=LeadOverride(length=3.0),
+            ),
+        }
+    )
+    state.batch_clear_override_section(
+        [outer.id, holes[0].id], "lead_in"
+    )
+    assert state.current_override(outer.id).lead_in is None
+    assert (
+        state.current_override(outer.id).cut_style.style
+        is CutStyle.PERFORATE
+    )
+    assert state.current_override(holes[0].id).lead_in is None
+    assert state.current_override(holes[0].id).ignored is True
+    assert state.current_override(holes[1].id).lead_out.length == pytest.approx(3.0)
+
+    # Repeating the clear is a no-op and does not add another undo entry.
+    state.batch_clear_override_section(
+        [outer.id, holes[0].id], "lead_in"
+    )
+    assert state.undo()
+    assert state.current_override(outer.id).lead_in.length == pytest.approx(5.0)
+    assert state.current_override(holes[0].id).lead_in.length == pytest.approx(6.0)
+    assert state.redo()
+    assert state.current_override(outer.id).lead_in is None
+    assert state.current_override(holes[0].id).lead_in is None
+
+    # Clearing cut style preserves other overrides and removes empty entries.
+    state.batch_clear_override_section([outer.id, holes[0].id], "cut_style")
+    assert state.current_override(outer.id).cut_style is None
+    assert state.current_override(outer.id).lead_in is None
+    assert state.current_override(holes[0].id).ignored is True
+    assert state.undo()
+    assert (
+        state.current_override(outer.id).cut_style.style
+        is CutStyle.PERFORATE
+    )

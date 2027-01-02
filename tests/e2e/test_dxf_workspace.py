@@ -11,7 +11,12 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
 from monokrom.plasma.dxf.geometry import Point, point_tangent_at_fraction
-from monokrom.plasma.dxf.model import CutStyle, Placement, PlacementMode
+from monokrom.plasma.dxf.model import (
+    CutStyle,
+    LayerDefaults,
+    Placement,
+    PlacementMode,
+)
 from monokrom.plasma.dxf.project import load_sidecar
 from .filter_helpers import editor_text, reset_wcs
 from .helpers import hal_wait, process_events, wait_ui
@@ -349,6 +354,30 @@ def test_dxf_multiselect_mixed_apply_and_perforate_skip(
         for i in range(workspace.warning_list.count())
     ]
     assert any("Perforation applies only to open contours" in msg for msg in warnings)
+
+    # Clearing a mixed cut-style selection stages "Use default" until Apply.
+    combo.setCurrentIndex(combo.findData(None))
+    process_events(0.1)
+    assert "cut_style" in workspace._staged_fields
+    assert workspace.btn_apply_selected.isEnabled()
+    assert workspace.state.current_override(
+        slit.contour_id
+    ).cut_style.style is CutStyle.PERFORATE
+    workspace.btn_apply_selected.click()
+    process_events(0.1)
+    assert workspace.state.current_override(slit.contour_id).cut_style is None
+    assert workspace.state.current_override(outer.contour_id).cut_style is None
+    by_id = {c.contour_id: c for c in workspace.state.toolpath.cuts}
+    assert by_id[slit.contour_id].cut_style is CutStyle.NORMAL
+    assert by_id[outer.contour_id].cut_style is CutStyle.NORMAL
+    workspace.btn_undo.click()
+    process_events(0.1)
+    assert workspace.state.current_override(
+        slit.contour_id
+    ).cut_style.style is CutStyle.PERFORATE
+    workspace.btn_redo.click()
+    process_events(0.1)
+    assert workspace.state.current_override(slit.contour_id).cut_style is None
     workspace.btn_multi_select.setChecked(False)
 
 
@@ -375,11 +404,12 @@ def test_dxf_selected_contour_cut_style_perforate(vcp, machine_on, tmp_path):
 
     combo = workspace.cmb_cut_style
     assert [combo.itemText(i) for i in range(combo.count())] == [
+        "Use layer/global default",
         "Normal Cut",
         "Perforate",
         "Tabs",
     ]
-    assert not combo.model().item(2).isEnabled()
+    assert not combo.model().item(combo.findData("tabs")).isEnabled()
 
     combo.setCurrentIndex(combo.findData(CutStyle.PERFORATE.value))
     process_events(0.1)
@@ -389,8 +419,8 @@ def test_dxf_selected_contour_cut_style_perforate(vcp, machine_on, tmp_path):
     assert workspace.spin_perforate_cut_size.value() == pytest.approx(20.0)
     assert workspace.spin_perforate_count.value() == 1
     assert workspace.lbl_perforate_gap.text().startswith("4.14")
-    assert not tabs.isTabEnabled(0)
-    assert not tabs.isTabEnabled(1)
+    assert tabs.isTabEnabled(0)
+    assert tabs.isTabEnabled(1)
 
     workspace.spin_perforate_cut_size.setValue(5.0)
     process_events(0.05)
@@ -555,6 +585,121 @@ def test_dxf_layer_defaults_ui_perforate_leads_and_inherit(
     for cut in workspace.state.toolpath.cuts:
         if cut.role.value in ("outer", "hole"):
             assert cut.cut_style is CutStyle.NORMAL
+
+
+def test_dxf_selected_contour_clear_overrides_inherit(
+    vcp, machine_on, tmp_path
+):
+    path = _write_dxf(tmp_path / "clearoverrides.dxf")
+    workspace = vcp.dxf_workspace
+    vcp.mainTabWidget.setCurrentWidget(vcp.tab_dxf)
+    process_events(0.05)
+    workspace._load_dxf(str(path))
+    process_events(0.1)
+
+    # Give the SLIT layer Perforate and lead-in defaults.
+    slit_row = _layer_row(workspace, "SLIT")
+    workspace.layer_table.selectRow(slit_row)
+    process_events(0.05)
+    layer_combo = workspace.cmb_layer_cut_style
+    layer_combo.setCurrentIndex(
+        layer_combo.findData(CutStyle.PERFORATE.value)
+    )
+    process_events(0.1)
+    workspace.spin_layer_perforate_cut_size.setValue(25.0)
+    workspace.chk_layer_in_use_length.setChecked(True)
+    process_events(0.05)
+    workspace.spin_layer_in_length.setValue(12.0)
+    process_events(0.1)
+
+    slit_cut = next(
+        c for c in workspace.state.toolpath.cuts if c.role.value == "open"
+    )
+    _click_contour(workspace, slit_cut.contour_id)
+    process_events(0.1)
+    combo = workspace.cmb_cut_style
+    assert combo.currentData() is None
+    assert combo.currentText() == "Use layer/global default"
+    assert workspace.cut_style_stack.currentIndex() == 1
+    assert "Inheriting layer cut style (Perforate)" in (
+        workspace.lbl_cut_style_status.text()
+    )
+    assert "Inheriting layer lead defaults" in (
+        workspace.lbl_lead_in_status.text()
+    )
+
+    # Explicit Normal override shows active state, then Use default removes it.
+    combo.setCurrentIndex(combo.findData(CutStyle.NORMAL.value))
+    process_events(0.1)
+    assert workspace.state.current_override(
+        slit_cut.contour_id
+    ).cut_style.style is CutStyle.NORMAL
+    assert "Contour override active (Normal Cut)" in (
+        workspace.lbl_cut_style_status.text()
+    )
+    combo.setCurrentIndex(combo.findData(None))
+    process_events(0.1)
+    assert workspace.state.current_override(slit_cut.contour_id).cut_style is None
+    assert combo.currentData() is None
+    assert "Inheriting layer cut style (Perforate)" in (
+        workspace.lbl_cut_style_status.text()
+    )
+    by_id = {c.contour_id: c for c in workspace.state.toolpath.cuts}
+    assert by_id[slit_cut.contour_id].cut_style is CutStyle.PERFORATE
+
+    # Switch the layer back to a normal cut so leads are active.
+    workspace.layer_table.selectRow(slit_row)
+    process_events(0.05)
+    layer_combo.setCurrentIndex(layer_combo.findData(None))
+    process_events(0.1)
+    assert workspace.state.layer_defaults["SLIT"].cut_style is None
+
+    # Per-contour lead override and section reset inherit the layer default.
+    workspace.chk_override_in_use_length.setChecked(True)
+    process_events(0.05)
+    workspace.spin_override_in_length.setValue(7.0)
+    process_events(0.1)
+    override = workspace.state.current_override(slit_cut.contour_id)
+    assert override.lead_in.length == pytest.approx(7.0)
+    assert "Contour override active" in (
+        workspace.lbl_lead_in_status.text()
+    )
+    workspace.btn_reset_lead_in.click()
+    process_events(0.1)
+    assert workspace.state.current_override(slit_cut.contour_id).lead_in is None
+    assert "Inheriting layer lead defaults" in (
+        workspace.lbl_lead_in_status.text()
+    )
+    toolpath_cut = next(
+        c for c in workspace.state.toolpath.cuts if c.contour_id == slit_cut.contour_id
+    )
+    seg = toolpath_cut.lead_in.segments[0]
+    lead_length = (
+        (seg.end.x - seg.start.x) ** 2 + (seg.end.y - seg.start.y) ** 2
+    ) ** 0.5
+    assert lead_length == pytest.approx(12.0)
+    workspace.btn_undo.click()
+    process_events(0.1)
+    assert workspace.state.current_override(
+        slit_cut.contour_id
+    ).lead_in.length == pytest.approx(7.0)
+
+    # Section reset buttons clear only their own section.
+    combo.setCurrentIndex(combo.findData(CutStyle.NORMAL.value))
+    process_events(0.1)
+    workspace.btn_reset_cut_style.click()
+    process_events(0.1)
+    override = workspace.state.current_override(slit_cut.contour_id)
+    assert override.cut_style is None
+    assert override.lead_in.length == pytest.approx(7.0)
+    workspace.btn_reset_lead_in.click()
+    process_events(0.1)
+    assert not workspace.state.overrides.get(slit_cut.contour_id)
+    sidecar, _, error = load_sidecar(str(path))
+    assert error is None
+    assert slit_cut.contour_id not in sidecar.contours
+    workspace.state.set_layer_defaults("SLIT", LayerDefaults())
+    workspace._refresh_all(fit=False)
 
 
 def test_dxf_layer_no_kerf_checkbox(vcp, machine_on, tmp_path):
