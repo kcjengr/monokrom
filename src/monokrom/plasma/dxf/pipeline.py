@@ -24,6 +24,7 @@ from .order import order_cuts
 from .perforate import (
     calculate_layout,
     perforate_segments,
+    perforation_gaps,
     segments_length,
 )
 from .topology import build_containment
@@ -121,6 +122,7 @@ def build_toolpath(
             scrap_left = True
 
         cut_runs = None
+        cut_gaps = None
         cut_style = CutStyle.NORMAL
         perforate_count = 0
         perforate_gap = 0.0
@@ -162,6 +164,7 @@ def build_toolpath(
                 if not cut_runs:
                     contour.skipped = True
                     continue
+                cut_gaps = perforation_gaps(offset_segments, layout)
                 cut_style = CutStyle.PERFORATE
                 perforate_count = layout.count
                 perforate_gap = layout.gap
@@ -177,6 +180,7 @@ def build_toolpath(
             kerf_compensated=not no_kerf,
             cut_style=cut_style,
             cut_runs=cut_runs,
+            cut_gaps=cut_gaps,
             perforate_count=perforate_count,
             perforate_gap=perforate_gap,
         )

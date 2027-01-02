@@ -203,5 +203,24 @@ def perforate_segments(
     return runs
 
 
+def perforation_gaps(
+    segments: Sequence[Primitive], layout: PerforationLayout
+) -> list[list[Primitive]]:
+    """Return segment lists for the uncut gaps between perforation runs."""
+    gaps: list[list[Primitive]] = []
+    cursor = 0.0
+    for start_fraction, end_fraction in layout.runs:
+        if start_fraction > cursor + 1e-12:
+            part = slice_path(segments, cursor, start_fraction)
+            if part:
+                gaps.append(part)
+        cursor = max(cursor, end_fraction)
+    if cursor < 1.0 - 1e-12:
+        part = slice_path(segments, cursor, 1.0)
+        if part:
+            gaps.append(part)
+    return gaps
+
+
 def segments_length(segments: Sequence[Primitive]) -> float:
     return sum(primitive_length(segment) for segment in segments)

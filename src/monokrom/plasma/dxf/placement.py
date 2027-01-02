@@ -155,6 +155,11 @@ def translate_toolpath(toolpath: Toolpath, dx: float, dy: float) -> Toolpath:
                     if cut.cut_runs is not None
                     else None
                 ),
+                cut_gaps=(
+                    [translate_segments(gap, dx, dy) for gap in cut.cut_gaps]
+                    if cut.cut_gaps is not None
+                    else None
+                ),
                 perforate_count=cut.perforate_count,
                 perforate_gap=cut.perforate_gap,
             )

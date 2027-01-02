@@ -24,6 +24,7 @@ from monokrom.plasma.dxf.perforate import (
     calculate_layout,
     default_cut_count,
     perforate_segments,
+    perforation_gaps,
     segments_length,
 )
 from monokrom.plasma.dxf.pipeline import build_toolpath
@@ -110,6 +111,11 @@ def test_perforate_segments_slices_open_contour():
     assert starts == pytest.approx([10.0, 40.0, 70.0])
     assert ends == pytest.approx([30.0, 60.0, 90.0])
     assert sum(primitive_length(seg) for seg in segments) == pytest.approx(100.0)
+    gaps = perforation_gaps(segments, layout)
+    assert len(gaps) == 4
+    assert [segments_length(gap) for gap in gaps] == pytest.approx(
+        [10.0, 10.0, 10.0, 10.0]
+    )
 
 
 def test_cut_style_override_serialization(tmp_path):
@@ -181,6 +187,7 @@ def test_pipeline_splits_perforated_open_contour_without_leads():
     cut = toolpath.cuts[0]
     assert cut.cut_style is CutStyle.PERFORATE
     assert cut.cut_runs is not None and len(cut.cut_runs) == 3
+    assert cut.cut_gaps is not None and len(cut.cut_gaps) == 4
     assert cut.perforate_count == 3
     assert cut.perforate_gap == pytest.approx(10.0)
     assert cut.lead_in is None and cut.lead_out is None

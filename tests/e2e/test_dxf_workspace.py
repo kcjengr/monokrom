@@ -250,6 +250,9 @@ def test_dxf_selected_contour_cut_style_perforate(vcp, machine_on, tmp_path):
     text = "".join(workspace.state.generate_lines())
     # 2 normal cuts (outer + hole) plus 3 perforation cut sections.
     assert text.count("M3 $0 S1") == 5
+    assert len(workspace.view._arrow_items[open_cut.contour_id]) == 3
+    assert len(workspace.view._gap_items[open_cut.contour_id]) == 4
+    assert open_cut.contour_id in workspace.view._kerf_items
 
     # Too many cuts clamp and update the field with a warning.
     workspace.spin_perforate_count.setValue(99)

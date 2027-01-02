@@ -25,6 +25,20 @@ def arrow_placements(
     """
     if not cut.segments:
         return []
+    if cut.cut_runs:
+        placements: list[tuple[Point, Point]] = []
+        for run in cut.cut_runs:
+            total = path_length(run)
+            if total <= 1e-9:
+                continue
+            if spacing <= 1e-9:
+                count = 1
+            else:
+                count = max(1, min(max_arrows, int(total / spacing + 0.5)))
+            for index in range(count):
+                fraction = (index + 0.5) / count
+                placements.append(point_tangent_at_fraction(run, fraction))
+        return placements
     if cut.closed:
         path = rotate_closed_path(cut.segments, cut.start_fraction)
     else:

@@ -57,6 +57,25 @@ def test_arrow_placements_follow_closed_start_rotation():
     assert first_tangent.y == pytest.approx(1.0)
 
 
+def test_arrow_placements_on_perforated_cut_runs():
+    cut = ToolpathCut(
+        contour_id="p",
+        layer="CUT",
+        segments=[Line(Point(0, 0), Point(100, 0))],
+        role=Role.OPEN,
+        closed=False,
+        cut_runs=[
+            [Line(Point(10, 0), Point(30, 0))],
+            [Line(Point(70, 0), Point(90, 0))],
+        ],
+    )
+    placements = arrow_placements(cut, spacing=1000)
+    assert len(placements) == 2
+    assert distance(placements[0][0], Point(20, 0)) < 1e-6
+    assert distance(placements[1][0], Point(80, 0)) < 1e-6
+    assert all(t.x == pytest.approx(1.0) for _, t in placements)
+
+
 def test_arrow_placements_circle_and_empty_path():
     circle = Circle(Point(0, 0), 10)
     cut = _cut([circle], closed=True)

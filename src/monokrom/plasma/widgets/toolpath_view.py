@@ -41,6 +41,7 @@ ARROW_OUTLINE_COLOR = QColor("#141414")
 KERF_BAND_ALPHA = 70
 SELECTED_KERF_BAND_ALPHA = 130
 ORIGIN_MARKER_COLOR = QColor("#ff4dd2")
+GAP_COLOR = QColor("#707070")
 
 
 def _scene_point(p: Point) -> QPointF:
@@ -82,6 +83,15 @@ def primitives_path(segments) -> QPainterPath:
     return path
 
 
+def multi_primitives_path(run_lists) -> QPainterPath:
+    path = QPainterPath()
+    for segments in run_lists:
+        part = primitives_path(segments)
+        if not part.isEmpty():
+            path.addPath(part)
+    return path
+
+
 class ToolpathView(QGraphicsView):
     contourSelected = Signal(str)
     anchorDragged = Signal(str, float)
@@ -103,6 +113,7 @@ class ToolpathView(QGraphicsView):
         self._cut_map: dict[str, ToolpathCut] = {}
         self._kerf_items: dict[str, QGraphicsPathItem] = {}
         self._arrow_items: dict[str, list[QGraphicsPolygonItem]] = {}
+        self._gap_items: dict[str, list[QGraphicsPathItem]] = {}
         self._origin_marker: Optional[Point] = None
         self._origin_marker_items: list[QGraphicsItem] = []
         self._start_markers: dict[str, QGraphicsEllipseItem] = {}
@@ -282,6 +293,7 @@ class ToolpathView(QGraphicsView):
         self._cut_map.clear()
         self._kerf_items.clear()
         self._arrow_items.clear()
+        self._gap_items.clear()
         self._origin_marker_items.clear()
         self._start_markers.clear()
         self._drag_contour_id = None
@@ -307,7 +319,11 @@ class ToolpathView(QGraphicsView):
         extent = 1.0
         if self._toolpath is not None:
             cut_paths = {
-                cut.contour_id: primitives_path(cut.segments)
+                cut.contour_id: (
+                    multi_primitives_path(cut.cut_runs)
+                    if cut.cut_runs
+                    else primitives_path(cut.segments)
+                )
                 for cut in self._toolpath.cuts
             }
             for path in cut_paths.values():
@@ -324,6 +340,22 @@ class ToolpathView(QGraphicsView):
                 contour_id = cut.contour_id
                 selected = contour_id == self._selected_id
                 path = cut_paths[contour_id]
+                if cut.cut_gaps:
+                    gap_pen = QPen(GAP_COLOR)
+                    gap_pen.setCosmetic(True)
+                    gap_pen.setWidth(1)
+                    gap_pen.setStyle(Qt.PenStyle.DashLine)
+                    gaps: list[QGraphicsPathItem] = []
+                    for gap in cut.cut_gaps:
+                        gap_path = primitives_path(gap)
+                        if gap_path.isEmpty():
+                            continue
+                        gap_item = QGraphicsPathItem(gap_path)
+                        gap_item.setPen(gap_pen)
+                        gap_item.setZValue(0.5)
+                        scene.addItem(gap_item)
+                        gaps.append(gap_item)
+                    self._gap_items[contour_id] = gaps
                 if self._kerf_width > 0.0:
                     band = QGraphicsPathItem(path)
                     band.setPen(self._band_pen(contour_id, selected=selected))

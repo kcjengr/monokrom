@@ -221,6 +221,7 @@ class ToolpathCut:
     kerf_compensated: bool = True
     cut_style: CutStyle = CutStyle.NORMAL
     cut_runs: Optional[list[list[Primitive]]] = None
+    cut_gaps: Optional[list[list[Primitive]]] = None
     perforate_count: int = 0
     perforate_gap: float = 0.0
 
