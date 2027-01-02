@@ -1,6 +1,7 @@
 """DXF workspace tab widget: layer mapping, defaults, warnings, and editor."""
 from __future__ import annotations
 
+import copy
 import os
 from pathlib import Path
 from typing import Optional
@@ -25,6 +26,7 @@ from ..dxf.model import (
     ContourOverride,
     CutStyle,
     CutStyleOverride,
+    DxfWarning,
     LeadOverride,
     LeadSettings,
     LeadType,
@@ -58,6 +60,10 @@ LEAD_OUT_TYPES = [
     ("Overburn", LeadType.OVERBURN),
 ]
 
+MIXED_VALUE = "__mixed__"
+MIXED_TEXT = "Mixed"
+_NO_CHANGE = object()
+
 
 class DxfWorkspace(QWidget):
     """Integrated DXF tab at the same level as the QuickShape workspace."""
@@ -70,6 +76,9 @@ class DxfWorkspace(QWidget):
         self._dxf_open_dialog = None
         self._dxf_file_view = None
         self._layer_no_kerf_checks = {}
+        self._mixed_fields = set()
+        self._staged_fields = set()
+        self._control_key_map = {}
         self._build_ui()
         self._bind_dxf_dialog()
         self._refresh_all(fit=False)
@@ -114,6 +123,7 @@ class DxfWorkspace(QWidget):
         self._populate_combos()
         self._setup_placement_controls()
         self._setup_cut_style_controls()
+        self._build_control_key_map()
         self._connect_signals()
 
     def _setup_placement_controls(self) -> None:
@@ -155,16 +165,16 @@ class DxfWorkspace(QWidget):
             "Ends", PerforatePlacement.ENDS.value
         )
         self.cmb_cut_style.currentIndexChanged.connect(
-            self._on_cut_style_changed
+            self._on_override_control_changed
         )
         self.cmb_perforate_placement.currentIndexChanged.connect(
-            self._on_perforate_settings_changed
+            self._on_override_control_changed
         )
         self.spin_perforate_cut_size.valueChanged.connect(
-            self._on_perforate_settings_changed
+            self._on_override_control_changed
         )
         self.spin_perforate_count.valueChanged.connect(
-            self._on_perforate_settings_changed
+            self._on_override_control_changed
         )
 
     def _setup_override_controls(self) -> None:
@@ -192,6 +202,18 @@ class DxfWorkspace(QWidget):
                 "sweep": self.spin_override_out_sweep,
             },
         }
+
+    def _build_control_key_map(self) -> None:
+        self._control_key_map = {
+            self.chk_ignore_contour: "ignored",
+            self.cmb_cut_style: "cut_style",
+            self.spin_perforate_cut_size: "perf_cut_size",
+            self.spin_perforate_count: "perf_cut_count",
+            self.cmb_perforate_placement: "perf_placement",
+        }
+        for side, controls in self._override_controls.items():
+            for field, widget in controls.items():
+                self._control_key_map[widget] = f"{side}_{field}"
 
     def _populate_combos(self) -> None:
         for label, value in LEAD_IN_TYPES:
@@ -221,7 +243,10 @@ class DxfWorkspace(QWidget):
         self.view.contourToggled.connect(self._on_view_toggled)
         self.view.anchorDragged.connect(self._on_anchor_dragged)
         self.warning_list.itemClicked.connect(self._on_warning_clicked)
-        self.chk_ignore_contour.toggled.connect(self._on_contour_override_changed)
+        self.chk_ignore_contour.stateChanged.connect(
+            self._on_override_control_changed
+        )
+        self.btn_apply_selected.clicked.connect(self._apply_staged_fields)
         self.btn_reverse.clicked.connect(self._reverse_contour)
         self.btn_flip.clicked.connect(self._flip_contour)
         self.btn_reset_contour.clicked.connect(self._reset_contour)
@@ -250,11 +275,15 @@ class DxfWorkspace(QWidget):
         for controls in self._override_controls.values():
             for widget in controls.values():
                 if isinstance(widget, QCheckBox):
-                    widget.toggled.connect(self._on_contour_override_changed)
+                    widget.stateChanged.connect(self._on_override_control_changed)
                 elif isinstance(widget, QComboBox):
-                    widget.currentIndexChanged.connect(self._on_contour_override_changed)
+                    widget.currentIndexChanged.connect(
+                        self._on_override_control_changed
+                    )
                 else:
-                    widget.valueChanged.connect(self._on_contour_override_changed)
+                    widget.valueChanged.connect(
+                        self._on_override_control_changed
+                    )
 
     # -- Refresh --------------------------------------------------------------
 
@@ -365,153 +394,505 @@ class DxfWorkspace(QWidget):
         for spin in (self.spin_lead_in_angle, self.spin_lead_in_sweep, self.spin_lead_out_sweep):
             spin.setSuffix(" deg")
 
-    def _refresh_selected(self) -> None:
-        contour_id = self.state.selected_contour_id
-        contour = self.state.contour(contour_id)
-        self.selected_group.setEnabled(contour is not None)
-        if contour is None:
-            self.selected_label.setText("Click a contour in the view")
-            return
-        role = self.state.current_override(contour_id).role or contour.role
-        self.selected_label.setText(
-            f"{contour.id} [{contour.layer}] depth={contour.depth} role={role.value}"
-        )
-        override = self.state.current_override(contour_id)
-        self.chk_ignore_contour.setChecked(override.ignored)
-        self.btn_flip.setEnabled(contour.closed)
-        for side, lead_override in (
-            ("in", override.lead_in),
-            ("out", override.lead_out),
+    # -- Selected contour / multi-select controls ----------------------------
+
+    def _selected_ids(self) -> list[str]:
+        if self.state.model is None:
+            return []
+        ids = [
+            cid for cid in self.state.selected_contour_ids
+            if self.state.contour(cid) is not None
+        ]
+        if not ids and self.state.selected_contour_id is not None:
+            if self.state.contour(self.state.selected_contour_id) is not None:
+                ids = [self.state.selected_contour_id]
+        return ids
+
+    def _clear_selection_ui_state(self) -> None:
+        self._staged_fields = set()
+        self._mixed_fields = set()
+        self.btn_apply_selected.setEnabled(False)
+
+    @staticmethod
+    def _values_equal(a, b) -> bool:
+        numeric = (int, float)
+        if (
+            isinstance(a, numeric)
+            and isinstance(b, numeric)
+            and not isinstance(a, bool)
+            and not isinstance(b, bool)
         ):
+            return abs(float(a) - float(b)) <= 1e-9
+        return a == b
+
+    def _default_lead_value(self, side: str, field: str):
+        settings = self.state.settings.lead_settings
+        if side == "in":
+            return {
+                "length": settings.lead_in_length,
+                "radius": settings.lead_in_radius,
+                "angle": settings.lead_in_angle,
+                "sweep": settings.lead_in_sweep,
+            }.get(field, 0.0)
+        return {
+            "length": settings.lead_out_length,
+            "radius": settings.lead_out_radius,
+            "sweep": settings.lead_out_sweep,
+        }.get(field, 0.0)
+
+    def _field_value(self, contour_id: str, key: str):
+        override = self.state.current_override(contour_id)
+        contour = self.state.contour(contour_id)
+        if key == "ignored":
+            return bool(override.ignored)
+        if key == "cut_style":
+            effective = self.state.effective_cut_style(contour_id)
+            if (
+                contour is not None
+                and contour.closed
+                and effective.style is CutStyle.PERFORATE
+            ):
+                return CutStyle.NORMAL
+            return effective.style
+        if key in ("perf_cut_size", "perf_cut_count", "perf_placement"):
+            effective = self.state.effective_cut_style(contour_id)
+            if (
+                effective.style is CutStyle.PERFORATE
+                and (contour is None or not contour.closed)
+            ):
+                settings = effective.perforate
+                if key == "perf_cut_size":
+                    return settings.cut_size
+                if key == "perf_placement":
+                    return settings.placement
+                if (
+                    override.cut_style is not None
+                    and override.cut_style.style is CutStyle.PERFORATE
+                ):
+                    return override.cut_style.perforate.cut_count
+                layout = self.state.perforation_layouts.get(contour_id)
+                if layout is not None:
+                    return layout.count
+                return settings.cut_count
+            defaults = self.state.default_perforate_settings(contour_id)
+            if defaults is None:
+                if key == "perf_placement":
+                    return PerforatePlacement.CENTER
+                if key == "perf_cut_size":
+                    unit = 25.4 if not self.state.metric else 1.0
+                    return 20.0 / unit
+                return 0
+            if key == "perf_cut_size":
+                return defaults.cut_size
+            if key == "perf_cut_count":
+                return defaults.cut_count
+            return defaults.placement
+        side, field = key.split("_", 1)
+        lead_override = (
+            override.lead_in if side == "in" else override.lead_out
+        ) or LeadOverride()
+        if field.startswith("use_"):
+            return getattr(lead_override, field[4:]) is not None
+        return getattr(lead_override, field)
+
+    @staticmethod
+    def _set_combo_with_mixed(combo, mixed: bool, value) -> None:
+        mixed_index = combo.findData(MIXED_VALUE)
+        if mixed:
+            if mixed_index < 0:
+                combo.insertItem(0, MIXED_TEXT, MIXED_VALUE)
+            combo.setCurrentIndex(combo.findData(MIXED_VALUE))
+        else:
+            if mixed_index >= 0:
+                combo.removeItem(mixed_index)
+            DxfWorkspace._set_combo_data(combo, value)
+
+    @staticmethod
+    def _set_checkbox_with_mixed(checkbox: QCheckBox, mixed: bool, checked: bool) -> None:
+        if mixed:
+            checkbox.setTristate(True)
+            checkbox.setCheckState(Qt.CheckState.PartiallyChecked)
+        else:
+            checkbox.setTristate(False)
+            checkbox.setCheckState(
+                Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+            )
+
+    def _reset_mixed_controls(self) -> None:
+        combos = [self.cmb_cut_style, self.cmb_perforate_placement]
+        for controls in self._override_controls.values():
+            combos.extend(
+                widget for widget in controls.values()
+                if isinstance(widget, QComboBox)
+            )
+        for combo in combos:
+            index = combo.findData(MIXED_VALUE)
+            if index >= 0:
+                combo.removeItem(index)
+        self._set_checkbox_with_mixed(self.chk_ignore_contour, False, False)
+        for controls in self._override_controls.values():
+            for field in ("length", "radius", "angle", "sweep"):
+                if "use_" + field in controls:
+                    self._set_checkbox_with_mixed(
+                        controls["use_" + field], False, False
+                    )
+
+    def _refresh_selected(self) -> None:
+        ids = self._selected_ids()
+        if not ids:
+            self.selected_group.setEnabled(False)
+            self.selected_label.setText("Click a contour in the view")
+            self._clear_selection_ui_state()
+            self._reset_mixed_controls()
+            return
+        self.selected_group.setEnabled(True)
+        primary_id = self.state.selected_contour_id
+        if primary_id not in ids:
+            primary_id = ids[-1]
+        contour = self.state.contour(primary_id)
+        if len(ids) == 1:
+            role = self.state.current_override(primary_id).role or contour.role
+            self.selected_label.setText(
+                f"{contour.id} [{contour.layer}] depth={contour.depth} role={role.value}"
+            )
+        else:
+            self.selected_label.setText(f"{len(ids)} contours selected")
+
+        lead_keys = []
+        for side, fields in (
+            ("in", ("enabled", "type", "use_length", "length", "use_radius", "radius", "use_angle", "angle", "use_sweep", "sweep")),
+            ("out", ("enabled", "type", "use_length", "length", "use_radius", "radius", "use_sweep", "sweep")),
+        ):
+            lead_keys.extend(f"{side}_{field}" for field in fields)
+        keys = ["ignored", "cut_style", "perf_cut_size", "perf_cut_count", "perf_placement"] + lead_keys
+        self._mixed_fields = set()
+        for key in keys:
+            values = [self._field_value(cid, key) for cid in ids]
+            if any(
+                not self._values_equal(values[0], value) for value in values[1:]
+            ):
+                self._mixed_fields.add(key)
+
+        self.btn_flip.setEnabled(any(
+            self.state.contour(cid).closed for cid in ids
+        ))
+
+        if "ignored" not in self._staged_fields:
+            mixed = "ignored" in self._mixed_fields
+            self._set_checkbox_with_mixed(
+                self.chk_ignore_contour,
+                mixed,
+                False if mixed else self._field_value(primary_id, "ignored"),
+            )
+
+        unit = self._unit_label()
+        for side in ("in", "out"):
             controls = self._override_controls[side]
-            lead_override = lead_override or LeadOverride()
-            self._set_combo_data(controls["enabled"], lead_override.enabled)
-            self._set_combo_data(controls["type"], lead_override.type)
+            # enabled and type combos
+            for field in ("enabled", "type"):
+                key = f"{side}_{field}"
+                if key not in self._staged_fields:
+                    mixed = key in self._mixed_fields
+                    value = self._field_value(primary_id, key)
+                    self._set_combo_with_mixed(
+                        controls[field], mixed, None if mixed else value
+                    )
             for field in ("length", "radius", "angle", "sweep"):
                 if field not in controls:
                     continue
-                value = getattr(lead_override, field)
-                controls["use_" + field].setChecked(value is not None)
-                if value is not None:
-                    controls[field].setValue(value)
-        self._refresh_cut_style_controls(contour)
+                use_key = f"{side}_use_{field}"
+                value_key = f"{side}_{field}"
+                if use_key not in self._staged_fields:
+                    use_mixed = use_key in self._mixed_fields
+                    use_value = bool(self._field_value(primary_id, use_key))
+                    self._set_checkbox_with_mixed(
+                        controls["use_" + field],
+                        use_mixed,
+                        False if use_mixed else use_value,
+                    )
+                mixed = value_key in self._mixed_fields
+                value = self._field_value(primary_id, value_key)
+                if value is None:
+                    value = self._default_lead_value(side, field)
+                base_suffix = (
+                    f" {unit}" if field in ("length", "radius") else " deg"
+                )
+                controls[field].setSuffix(
+                    f"{base_suffix} (mixed)" if mixed else base_suffix
+                )
+                if value_key not in self._staged_fields:
+                    controls[field].setValue(float(value))
 
-    def _refresh_cut_style_controls(self, contour) -> None:
+        # Cut style controls
         combo_model = self.cmb_cut_style.model()
+        any_open = any(not self.state.contour(cid).closed for cid in ids)
         if hasattr(combo_model, "item"):
             for index in range(self.cmb_cut_style.count()):
-                if self.cmb_cut_style.itemData(index) == CutStyle.PERFORATE.value:
-                    item = combo_model.item(index)
-                    if item is not None:
-                        item.setEnabled(not contour.closed)
-
-        override = self.state.current_override(contour.id)
-        cut_style = override.cut_style
-        style = cut_style.style if cut_style is not None else CutStyle.NORMAL
-        if contour.closed and style is CutStyle.PERFORATE:
-            style = CutStyle.NORMAL
-        self._set_combo_data(self.cmb_cut_style, style)
+                data = self.cmb_cut_style.itemData(index)
+                item = combo_model.item(index)
+                if item is None:
+                    continue
+                if data == CutStyle.PERFORATE.value:
+                    item.setEnabled(any_open)
+                elif data == "tabs":
+                    item.setEnabled(False)
+        style_mixed = "cut_style" in self._mixed_fields
+        if "cut_style" not in self._staged_fields:
+            self._set_combo_with_mixed(
+                self.cmb_cut_style,
+                style_mixed,
+                None if style_mixed else self._field_value(primary_id, "cut_style"),
+            )
+        all_perforate = all(
+            self._field_value(cid, "cut_style") is CutStyle.PERFORATE
+            for cid in ids
+        )
+        any_perforate = any(
+            self._field_value(cid, "cut_style") is CutStyle.PERFORATE
+            for cid in ids
+        )
         self.cut_style_stack.setCurrentIndex(
-            1 if style is CutStyle.PERFORATE else 0
+            1 if (style_mixed or any_perforate) else 0
         )
-        self.selected_contour_tabs.setTabEnabled(
-            0, style is not CutStyle.PERFORATE
-        )
-        self.selected_contour_tabs.setTabEnabled(
-            1, style is not CutStyle.PERFORATE
-        )
+        self.selected_contour_tabs.setTabEnabled(0, not all_perforate)
+        self.selected_contour_tabs.setTabEnabled(1, not all_perforate)
 
-        if style is CutStyle.PERFORATE and cut_style is not None:
-            settings = cut_style.perforate
-            cut_size = settings.cut_size
-            count = settings.cut_count
-            placement = settings.placement
-            layout = self.state.perforation_layouts.get(contour.id)
-            if layout is None:
-                layout = self.state.perforation_preview(
-                    contour.id, cut_size, count, placement
-                )
-        else:
-            defaults = self.state.default_perforate_settings(contour.id)
-            if defaults is not None:
-                cut_size = defaults.cut_size
-                count = defaults.cut_count
-                placement = defaults.placement
-            else:
-                unit = 25.4 if not self.state.metric else 1.0
-                cut_size = 20.0 / unit
-                count = 0
-                placement = PerforatePlacement.CENTER
-            layout = self.state.perforation_preview(
-                contour.id, cut_size, count, placement
+        for key, spin, suffix in (
+            ("perf_cut_size", self.spin_perforate_cut_size, f" {unit}"),
+            ("perf_cut_count", self.spin_perforate_count, ""),
+        ):
+            mixed = key in self._mixed_fields
+            value = self._field_value(primary_id, key)
+            spin.setSuffix(f"{suffix} (mixed)" if mixed else suffix)
+            if key not in self._staged_fields:
+                spin.setValue(int(value) if key == "perf_cut_count" else float(value))
+        if "perf_placement" not in self._staged_fields:
+            mixed = "perf_placement" in self._mixed_fields
+            value = self._field_value(primary_id, "perf_placement")
+            self._set_combo_with_mixed(
+                self.cmb_perforate_placement, mixed, None if mixed else value
             )
-        self.spin_perforate_cut_size.setValue(cut_size)
-        self.spin_perforate_count.setValue(int(count))
-        self._set_combo_data(self.cmb_perforate_placement, placement)
-        unit_label = self._unit_label()
-        self.spin_perforate_cut_size.setSuffix(f" {unit_label}")
-        gap = layout.gap if layout is not None else 0.0
-        self.lbl_perforate_gap.setText(f"{gap:.3f} {unit_label}")
+        layout = self.state.perforation_layouts.get(primary_id)
+        if layout is not None:
+            self.lbl_perforate_gap.setText(f"{layout.gap:.3f} {unit}")
+        elif any_perforate or style_mixed:
+            self.lbl_perforate_gap.setText("Mixed")
+        else:
+            self.lbl_perforate_gap.setText("-")
+        self.btn_apply_selected.setEnabled(bool(self._staged_fields))
 
-    def _on_cut_style_changed(self, *_args) -> None:
-        if self._updating or self.state.model is None:
-            return
-        contour_id = self.state.selected_contour_id
+    def _widget_field_value(self, key: str):
+        if key == "ignored":
+            state = self.chk_ignore_contour.checkState()
+            if state == Qt.CheckState.PartiallyChecked:
+                return _NO_CHANGE
+            return state == Qt.CheckState.Checked
+        if key == "cut_style":
+            data = self.cmb_cut_style.currentData()
+            if data == MIXED_VALUE or data is None:
+                return _NO_CHANGE
+            try:
+                return CutStyle(str(data))
+            except ValueError:
+                return _NO_CHANGE
+        if key == "perf_cut_size":
+            return float(self.spin_perforate_cut_size.value())
+        if key == "perf_cut_count":
+            return int(self.spin_perforate_count.value())
+        if key == "perf_placement":
+            data = self.cmb_perforate_placement.currentData()
+            if data == MIXED_VALUE or data is None:
+                return _NO_CHANGE
+            try:
+                return PerforatePlacement(str(data))
+            except ValueError:
+                return _NO_CHANGE
+        side, field = key.split("_", 1)
+        controls = self._override_controls[side]
+        if field == "enabled":
+            data = controls["enabled"].currentData()
+            if data == MIXED_VALUE:
+                return _NO_CHANGE
+            if data is None:
+                return None
+            if data in (True, "true", 1):
+                return True
+            if data in (False, "false", 0):
+                return False
+            return None
+        if field == "type":
+            data = controls["type"].currentData()
+            if data == MIXED_VALUE:
+                return _NO_CHANGE
+            if data is None:
+                return None
+            return LeadType(str(data))
+        if field.startswith("use_"):
+            check = controls[field].checkState()
+            if check == Qt.CheckState.PartiallyChecked:
+                return _NO_CHANGE
+            return check == Qt.CheckState.Checked
+        return float(controls[field].value())
+
+    def _apply_field_to_override(
+        self,
+        contour_id: str,
+        override: ContourOverride,
+        key: str,
+        value,
+        warnings: list,
+    ) -> None:
         contour = self.state.contour(contour_id)
-        if contour is None:
+        if key == "ignored":
+            override.ignored = bool(value)
             return
-        style_data = self.cmb_cut_style.currentData()
-        try:
-            style = CutStyle(str(style_data))
-        except ValueError:
-            return
-        if style is CutStyle.PERFORATE:
-            if contour.closed:
+        if key == "cut_style":
+            style = value
+            if style is CutStyle.NORMAL:
+                override.cut_style = CutStyleOverride(style=CutStyle.NORMAL)
                 return
-            current = self.state.current_override(contour_id).cut_style
-            if current is not None and current.style is CutStyle.PERFORATE:
-                settings = current.perforate
-            else:
-                settings = self.state.default_perforate_settings(contour_id)
-                if settings is None:
+            if style is CutStyle.PERFORATE:
+                if contour is None or contour.closed:
+                    warnings.append(
+                        DxfWarning(
+                            "perforation_closed",
+                            "Perforation applies only to open contours; skipped",
+                            layer=contour.layer if contour is not None else None,
+                            contour_id=contour_id,
+                        )
+                    )
                     return
-            self.state.set_cut_style(
-                contour_id,
-                CutStyleOverride(
-                    style=CutStyle.PERFORATE,
-                    perforate=PerforateSettings(
-                        cut_size=settings.cut_size,
-                        cut_count=settings.cut_count,
-                        placement=settings.placement,
-                    ),
-                ),
+                effective = self.state.effective_cut_style(contour_id)
+                if effective.style is CutStyle.PERFORATE:
+                    settings = copy.deepcopy(effective.perforate)
+                else:
+                    settings = self.state.default_perforate_settings(contour_id)
+                    settings = (
+                        copy.deepcopy(settings)
+                        if settings is not None
+                        else PerforateSettings()
+                    )
+                override.cut_style = CutStyleOverride(
+                    style=CutStyle.PERFORATE, perforate=settings
+                )
+            return
+        if key in ("perf_cut_size", "perf_cut_count", "perf_placement"):
+            if contour is None or contour.closed:
+                return
+            effective = self.state.effective_cut_style(contour_id)
+            if effective.style is not CutStyle.PERFORATE:
+                return
+            current = override.cut_style
+            if current is not None and current.style is CutStyle.PERFORATE:
+                settings = copy.deepcopy(current.perforate)
+            else:
+                settings = copy.deepcopy(effective.perforate)
+                layout = self.state.perforation_layouts.get(contour_id)
+                if layout is not None:
+                    settings.cut_count = layout.count
+            if key == "perf_cut_size":
+                settings.cut_size = float(value)
+            elif key == "perf_cut_count":
+                settings.cut_count = int(value)
+            else:
+                settings.placement = value
+            override.cut_style = CutStyleOverride(
+                style=CutStyle.PERFORATE, perforate=settings
             )
+            return
+        side, field = key.split("_", 1)
+        controls = self._override_controls[side]
+        lead_override = (
+            override.lead_in if side == "in" else override.lead_out
+        )
+        if lead_override is None:
+            lead_override = LeadOverride()
+        if field == "enabled":
+            lead_override.enabled = value
+        elif field == "type":
+            lead_override.type = value
+        elif field.startswith("use_"):
+            attr = field[4:]
+            if value:
+                setattr(
+                    lead_override,
+                    attr,
+                    float(controls[attr].value()),
+                )
+            else:
+                setattr(lead_override, attr, None)
         else:
-            self.state.set_cut_style(contour_id, None)
+            if (
+                controls["use_" + field].checkState()
+                != Qt.CheckState.Unchecked
+            ):
+                setattr(lead_override, field, float(value))
+        if side == "in":
+            override.lead_in = None if lead_override.is_empty() else lead_override
+        else:
+            override.lead_out = None if lead_override.is_empty() else lead_override
+
+    def _apply_field_values(self, ids: list[str], values: dict) -> None:
+        warnings: list[DxfWarning] = []
+        updates: dict[str, ContourOverride] = {}
+        changed = False
+        ordered_keys = sorted(
+            values.keys(),
+            key=lambda item: (0 if "_use_" in item else 1, item),
+        )
+        for contour_id in ids:
+            current = self.state.current_override(contour_id)
+            new_override = copy.deepcopy(current)
+            for key in ordered_keys:
+                value = values[key]
+                if value is _NO_CHANGE:
+                    continue
+                self._apply_field_to_override(
+                    contour_id, new_override, key, value, warnings
+                )
+            if new_override != current:
+                changed = True
+            updates[contour_id] = new_override
+        self._staged_fields.clear()
+        self.btn_apply_selected.setEnabled(False)
+        if not changed and not warnings:
+            return
+        self.state.apply_overrides(updates, warnings=warnings)
         self._refresh_view_and_status()
 
-    def _on_perforate_settings_changed(self, *_args) -> None:
+    def _apply_staged_fields(self) -> None:
+        ids = self._selected_ids()
+        if not ids or not self._staged_fields:
+            return
+        values = {}
+        for key in self._staged_fields:
+            value = self._widget_field_value(key)
+            if value is not _NO_CHANGE:
+                values[key] = value
+        if not values:
+            return
+        self._apply_field_values(ids, values)
+
+    def _on_override_control_changed(self, *_args) -> None:
         if self._updating or self.state.model is None:
             return
-        contour_id = self.state.selected_contour_id
-        if contour_id is None:
+        ids = self._selected_ids()
+        if not ids:
             return
-        if self.cmb_cut_style.currentData() != CutStyle.PERFORATE.value:
+        sender = self.sender()
+        key = self._control_key_map.get(sender)
+        if key is None:
             return
-        placement_data = self.cmb_perforate_placement.currentData()
-        try:
-            placement = PerforatePlacement(str(placement_data))
-        except ValueError:
-            placement = PerforatePlacement.CENTER
-        self.state.set_perforate_settings(
-            contour_id,
-            PerforateSettings(
-                cut_size=self.spin_perforate_cut_size.value(),
-                cut_count=self.spin_perforate_count.value(),
-                placement=placement,
-            ),
-        )
-        self._refresh_view_and_status()
+        if isinstance(sender, QComboBox) and sender.currentData() == MIXED_VALUE:
+            return
+        if key in self._mixed_fields:
+            self._staged_fields.add(key)
+            self.btn_apply_selected.setEnabled(True)
+            return
+        value = self._widget_field_value(key)
+        if value is _NO_CHANGE:
+            return
+        self._apply_field_values(ids, {key: value})
 
     def _refresh_placement(self) -> None:
         placement = self.state.placement
@@ -680,6 +1061,10 @@ class DxfWorkspace(QWidget):
         if result.error or result.model is None:
             QMessageBox.warning(self, "DXF import failed", result.error or "Unknown error")
             return
+        if self.btn_multi_select.isChecked():
+            self.btn_multi_select.setChecked(False)
+        self.view.set_multi_select(False)
+        self._clear_selection_ui_state()
         self._refresh_all(fit=True)
 
     def _sync_process(self) -> None:
@@ -747,38 +1132,9 @@ class DxfWorkspace(QWidget):
         self.state.set_lead_settings(self._lead_settings_from_widgets())
         self._refresh_view_and_status()
 
-    def _lead_override_from_controls(self, side: str) -> Optional[LeadOverride]:
-        controls = self._override_controls[side]
-        type_data = controls["type"].currentData()
-        override = LeadOverride(
-            enabled=controls["enabled"].currentData(),
-            type=LeadType(type_data) if type_data is not None else None,
-        )
-        for field in ("length", "radius", "angle", "sweep"):
-            if field not in controls:
-                continue
-            if controls["use_" + field].isChecked():
-                setattr(override, field, controls[field].value())
-        return None if override.is_empty() else override
-
-    def _on_contour_override_changed(self, *_args) -> None:
-        if self._updating or self.state.model is None:
-            return
-        contour_id = self.state.selected_contour_id
-        if contour_id is None:
-            return
-        override = self.state.current_override(contour_id)
-        override.ignored = self.chk_ignore_contour.isChecked()
-        override.lead_in = self._lead_override_from_controls("in")
-        override.lead_out = self._lead_override_from_controls("out")
-        if override.is_empty():
-            self.state.reset_contour(contour_id)
-        else:
-            self.state.update_override(contour_id, override)
-        self._refresh_view_and_status()
-
     def _on_view_selected(self, contour_id: str) -> None:
         self.state.select_contour(contour_id or None)
+        self._clear_selection_ui_state()
         self._updating = True
         try:
             self._refresh_selected()
@@ -787,6 +1143,7 @@ class DxfWorkspace(QWidget):
 
     def _on_view_toggled(self, contour_id: str) -> None:
         self.state.toggle_contour_selection(contour_id)
+        self._clear_selection_ui_state()
         self._refresh_view_and_status()
 
     def _on_multi_select_toggled(self, checked: bool) -> None:
@@ -804,6 +1161,7 @@ class DxfWorkspace(QWidget):
         if contour_id:
             self.state.select_contour(contour_id)
             self.view.select_contour(contour_id)
+            self._clear_selection_ui_state()
             self._updating = True
             try:
                 self._refresh_selected()
@@ -815,32 +1173,44 @@ class DxfWorkspace(QWidget):
             self.view.centerOn(QPointF(point[0], -point[1]))
 
     def _reverse_contour(self) -> None:
-        if self.state.selected_contour_id:
-            self.state.reverse_contour(self.state.selected_contour_id)
-            self._refresh_all(fit=False)
+        ids = self._selected_ids()
+        if not ids:
+            return
+        self.state.batch_reverse(ids)
+        self._clear_selection_ui_state()
+        self._refresh_all(fit=False)
 
     def _flip_contour(self) -> None:
-        if self.state.selected_contour_id:
-            self.state.flip_role(self.state.selected_contour_id)
-            self._refresh_all(fit=False)
+        ids = self._selected_ids()
+        if not ids:
+            return
+        self.state.batch_flip_roles(ids)
+        self._clear_selection_ui_state()
+        self._refresh_all(fit=False)
 
     def _reset_contour(self) -> None:
-        if self.state.selected_contour_id:
-            self.state.reset_contour(self.state.selected_contour_id)
-            self._refresh_all(fit=False)
+        ids = self._selected_ids()
+        if not ids:
+            return
+        self.state.batch_reset(ids)
+        self._clear_selection_ui_state()
+        self._refresh_all(fit=False)
 
     def _reset_leads(self) -> None:
         if self.state.model is None:
             return
         self.state.reset_all_leads()
+        self._clear_selection_ui_state()
         self._refresh_all(fit=False)
 
     def _undo(self) -> None:
         if self.state.undo():
+            self._clear_selection_ui_state()
             self._refresh_all(fit=False)
 
     def _redo(self) -> None:
         if self.state.redo():
+            self._clear_selection_ui_state()
             self._refresh_all(fit=False)
 
     def _generate(self) -> None:

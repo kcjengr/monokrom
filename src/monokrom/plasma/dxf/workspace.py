@@ -75,6 +75,7 @@ class DxfWorkspaceState:
         self.sidecar_data = SidecarData()
         self.toolpath = Toolpath()
         self.warnings: list[DxfWarning] = []
+        self.ui_warnings: list[DxfWarning] = []
         self.sidecar_warnings: list[str] = []
         self.sidecar_error: Optional[str] = None
         self.selected_contour_id: Optional[str] = None
@@ -140,6 +141,7 @@ class DxfWorkspaceState:
         self.selected_contour_ids = []
         self.sidecar_warnings = list(self._preset_warnings)
         self.sidecar_error = None
+        self.ui_warnings = []
 
         self.layer_ops = {layer.name: layer.operation for layer in model.layers}
         self.layer_no_kerf = {
@@ -227,7 +229,7 @@ class DxfWorkspaceState:
         return self.layer_ops.get(layer_name, Operation.CUT)
 
     def all_warnings(self) -> list[DxfWarning]:
-        result = list(self.warnings)
+        result = list(self.warnings) + list(self.ui_warnings)
         if self.model is not None:
             result = list(self.model.warnings) + result
         for message in self.sidecar_warnings:
@@ -338,6 +340,7 @@ class DxfWorkspaceState:
         if self.model is None:
             self.toolpath = Toolpath()
             self.warnings = []
+            self.ui_warnings = []
             self.placement_bbox = None
             self.placement_offset = (0.0, 0.0)
             self.origin_marker = None
@@ -353,6 +356,7 @@ class DxfWorkspaceState:
             )
         for contour in self.model.contours:
             contour.operation = self.layer_ops.get(contour.layer, contour.operation)
+        self.ui_warnings = []
         self.toolpath = build_toolpath(
             self.model,
             self.process,
@@ -622,6 +626,44 @@ class DxfWorkspaceState:
         self.regenerate()
         self._persist()
         self._save_presets()
+
+    def apply_overrides(
+        self,
+        updates: dict[str, ContourOverride],
+        warnings=None,
+    ) -> None:
+        if self.model is None or not updates:
+            return
+        valid = {
+            contour_id: copy.deepcopy(override)
+            for contour_id, override in updates.items()
+            if self.contour(contour_id) is not None
+        }
+        if not valid:
+            return
+        self._push_undo()
+        for contour_id, override in valid.items():
+            if override.is_empty():
+                self.overrides.pop(contour_id, None)
+            else:
+                self.overrides[contour_id] = override
+        self.regenerate()
+        self._persist()
+        self.ui_warnings = list(warnings or [])
+
+    def effective_cut_style(self, contour_id: str) -> CutStyleOverride:
+        override = self.overrides.get(contour_id)
+        if override is not None and override.cut_style is not None:
+            return override.cut_style
+        contour = self.contour(contour_id)
+        if contour is not None and self.model is not None:
+            for layer in self.model.layers:
+                if (
+                    layer.name == contour.layer
+                    and layer.defaults.cut_style is not None
+                ):
+                    return layer.defaults.cut_style
+        return CutStyleOverride(style=CutStyle.NORMAL)
 
     def batch_update_overrides(self, contour_ids, mutator) -> None:
         if self.model is None:

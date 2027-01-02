@@ -239,6 +239,95 @@ def test_dxf_multiselect_toggle_and_click_selection(vcp, machine_on, tmp_path):
     assert workspace.view._selected_ids == {hole.contour_id}
 
 
+def test_dxf_multiselect_mixed_apply_and_perforate_skip(
+    vcp, machine_on, tmp_path
+):
+    path = _write_dxf(tmp_path / "mixedmulti.dxf")
+    workspace = vcp.dxf_workspace
+    vcp.mainTabWidget.setCurrentWidget(vcp.tab_dxf)
+    process_events(0.05)
+    workspace._load_dxf(str(path))
+    process_events(0.1)
+
+    cuts = workspace.state.toolpath.cuts
+    hole = next(c for c in cuts if c.role.value == "hole")
+    outer = next(c for c in cuts if c.role.value == "outer")
+    slit = next(c for c in cuts if c.role.value == "open")
+
+    # Give only the hole a lead-in length override.
+    _click_contour(workspace, hole.contour_id)
+    process_events(0.1)
+    workspace.chk_override_in_use_length.setChecked(True)
+    workspace.spin_override_in_length.setValue(5.0)
+    process_events(0.1)
+    assert workspace.state.current_override(
+        hole.contour_id
+    ).lead_in.length == pytest.approx(5.0)
+    assert workspace.state.current_override(outer.contour_id).lead_in is None
+
+    # Select both: the length fields are mixed.
+    workspace.btn_multi_select.setChecked(True)
+    process_events(0.05)
+    _click_contour(workspace, outer.contour_id)
+    process_events(0.1)
+    assert "in_use_length" in workspace._mixed_fields
+    assert "in_length" in workspace._mixed_fields
+    assert workspace.chk_override_in_use_length.checkState() == Qt.CheckState.PartiallyChecked
+    assert "(mixed)" in workspace.spin_override_in_length.suffix()
+    assert not workspace.btn_apply_selected.isEnabled()
+
+    # Editing a mixed field stages the change until Apply.
+    workspace.spin_override_in_length.setValue(6.0)
+    process_events(0.05)
+    assert workspace.btn_apply_selected.isEnabled()
+    assert workspace.state.current_override(
+        outer.contour_id
+    ).lead_in is None
+    workspace.btn_apply_selected.click()
+    process_events(0.1)
+    assert workspace.state.current_override(
+        hole.contour_id
+    ).lead_in.length == pytest.approx(6.0)
+    assert workspace.state.current_override(
+        outer.contour_id
+    ).lead_in.length == pytest.approx(6.0)
+    assert not workspace.btn_apply_selected.isEnabled()
+
+    # One undo step reverts the batch edit.
+    workspace.btn_undo.click()
+    process_events(0.1)
+    assert workspace.state.current_override(
+        hole.contour_id
+    ).lead_in.length == pytest.approx(5.0)
+    assert workspace.state.current_override(outer.contour_id).lead_in is None
+
+    # Mixed open/closed selection with Perforate skips closed contours.
+    _click_contour(workspace, hole.contour_id)  # deselect hole
+    process_events(0.05)
+    _click_contour(workspace, slit.contour_id)  # add open slit
+    process_events(0.1)
+    assert set(workspace.state.selected_contour_ids) == {
+        outer.contour_id,
+        slit.contour_id,
+    }
+    combo = workspace.cmb_cut_style
+    combo.setCurrentIndex(combo.findData(CutStyle.PERFORATE.value))
+    process_events(0.1)
+    assert workspace.state.current_override(
+        slit.contour_id
+    ).cut_style.style is CutStyle.PERFORATE
+    assert workspace.state.current_override(outer.contour_id).cut_style is None
+    by_id = {c.contour_id: c for c in workspace.state.toolpath.cuts}
+    assert by_id[slit.contour_id].cut_style is CutStyle.PERFORATE
+    assert by_id[outer.contour_id].cut_style is CutStyle.NORMAL
+    warnings = [
+        workspace.warning_list.item(i).text()
+        for i in range(workspace.warning_list.count())
+    ]
+    assert any("Perforation applies only to open contours" in msg for msg in warnings)
+    workspace.btn_multi_select.setChecked(False)
+
+
 def test_dxf_selected_contour_cut_style_perforate(vcp, machine_on, tmp_path):
     path = _write_dxf(tmp_path / "cutstyle.dxf")
     workspace = vcp.dxf_workspace
@@ -318,7 +407,8 @@ def test_dxf_selected_contour_cut_style_perforate(vcp, machine_on, tmp_path):
     )
     _click_contour(workspace, outer.contour_id)
     process_events(0.1)
-    assert not combo.model().item(1).isEnabled()
+    perf_index = combo.findData(CutStyle.PERFORATE.value)
+    assert not combo.model().item(perf_index).isEnabled()
 
 
 def test_dxf_layer_no_kerf_checkbox(vcp, machine_on, tmp_path):

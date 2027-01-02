@@ -606,6 +606,16 @@ Select</string>
                    </property>
                   </widget>
                  </item>
+                 <item>
+                  <widget class="QPushButton" name="btn_apply_selected">
+                   <property name="enabled">
+                    <bool>false</bool>
+                   </property>
+                   <property name="text">
+                    <string>Apply to Selected</string>
+                   </property>
+                  </widget>
+                 </item>
                 </layout>
                </item>
                <item>
