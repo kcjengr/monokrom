@@ -132,16 +132,22 @@
      </item>
      <item>
       <widget class="QPushButton" name="btn_dxf_open">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+         <horstretch>0</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
+       </property>
        <property name="minimumSize">
         <size>
-         <width>80</width>
-         <height>30</height>
+         <width>120</width>
+         <height>40</height>
         </size>
        </property>
        <property name="maximumSize">
         <size>
-         <width>80</width>
-         <height>30</height>
+         <width>120</width>
+         <height>40</height>
         </size>
        </property>
        <property name="text">
