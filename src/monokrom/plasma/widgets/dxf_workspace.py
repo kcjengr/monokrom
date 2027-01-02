@@ -1676,6 +1676,7 @@ class DxfWorkspace(QWidget):
         if self.state.model is None:
             return
         if self.state.remove_tab(contour_id, index):
+            self.state.select_contour(contour_id)
             self._clear_selection_ui_state()
             self._refresh_all(fit=False)
 

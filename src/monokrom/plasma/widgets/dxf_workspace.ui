@@ -1006,7 +1006,7 @@ Tabs</string>
                  <item>
                   <widget class="QPushButton" name="btn_reset_contour">
                    <property name="toolTip">
-                    <string>Remove all per-contour overrides (leads, cut style, ignore, reverse, role, and anchor)</string>
+                    <string>Remove all per-contour overrides (leads, cut style, tabs, ignore, reverse, role, and anchor)</string>
                    </property>
                    <property name="text">
                     <string>Clear all overrides</string>

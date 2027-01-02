@@ -347,6 +347,26 @@ Every edit re-runs local validity checks and highlights intersections visually.
 Manual start points and overrides are saved in the sidecar keyed by contour ID.
 Undo/redo is maintained in memory for the workspace session.
 
+### 10.6 Tabs
+
+Tabs are manually placed uncut bridges on closed contours (external, holes, or
+internal closed geometry):
+
+- The toolbar **Place Tabs** toggle adds a tab at the nearest point on a closed
+  contour when clicked; clicking an existing tab glyph removes it, and glyphs can
+  be dragged along the contour to reposition them.
+- Positions are arbitrary normalized fractions along the cut path (no even spacing
+  assumption). One shared workspace **Tab width** setting applies to every tab and
+  is saved in the sidecar and global presets.
+- Tabs split the contour into cutting runs separated by uncut gaps; N tabs produce
+  N runs. The primary run boundary is selected from the tab edges using the manual
+  anchor or automatic start placement.
+- Normal contour Lead In/Out applies at the primary start/end. A per-contour
+  **Use leads at tab breaks** option applies the resolved Lead In/Out settings at
+  the other tab-break edges; when off, those edges use plain pierce/stop cycles.
+- Overlapping/out-of-range tabs, open contours, and invalid widths produce warnings
+  and are ignored safely. Tab edits participate in undo/redo and sidecar persistence.
+
 ## 11. G-code Emission and Smart-Hole Contract
 
 ### 11.1 Emission contract
@@ -357,7 +377,9 @@ Undo/redo is maintained in memory for the workspace session.
 - `G40`, absolute distance mode, `G64` tolerance and units matching the machine,
   reusing the `quickshapes.py` helpers where practical.
 - One cut block per contour in cut order: rapid (`G0`) to pierce point, `M3 $0 S1`,
-  lead-in, cut path, lead-out, `M5 $0`.
+  lead-in, cut path, lead-out, `M5 $0`. Tabbed contours emit one torch cycle per
+  cutting run with rapid moves across uncut tab gaps; Perforate emits its runs with
+  torch off across perforation gaps.
 - Arcs emitted as `G2`/`G3` with I/J centre offsets matching existing quickshape
   output; full circles as a single full-circle command.
 - Closed contour direction policy by depth parity: outer profiles clockwise (`G2`),
@@ -426,8 +448,10 @@ A new tab alongside the QuickShape tab contains:
   the geometry in the view.
 - **2D toolpath view (QGraphicsView):** draw nominal contours vs offset paths, layer/
   operation colours, cut order numbers, direction arrows, pierce points, lead paths,
-  invalid lead highlighting, optional DXF ghost overlay; pan/zoom/fit.
-- **Per-contour edit panel:** appears on selection with the controls in section 10.5.
+  tab glyphs/gaps, invalid lead highlighting, optional DXF ghost overlay; pan/zoom/fit.
+- **Per-contour edit panel:** appears on selection with the controls in section 10.5
+  plus a Tabs page for tab count, tab-break leads, remove/clear actions, and shared
+  tab width shown from Lead Defaults.
 - **Actions:** Generate G-code (temp load like quickshape refresh), Save/Export
   `.ngc`, Undo/Redo, Reset to auto.
 
@@ -441,8 +465,9 @@ Qt3D0 backplot remains the verification view of the loaded G-code.
 ## 13. Persistence and Project State
 
 - **Sidecar:** `<dxf name>.mkrom.json` next to the DXF (contains a version, layer
-  order and mapping overrides, per-contour classification/lead/direction overrides,
-  manual start anchors, and the kerf/settings snapshot used to generate). Living next to the
+  order and mapping overrides, per-contour classification/lead/direction/tab
+  overrides, tab width, manual start anchors, and the kerf/settings snapshot used to
+  generate). Living next to the
   DXF matches the user decision; if the directory is not writable, warn and refuse
   to save rather than silently putting it elsewhere.
 - **Global presets:** remembered layer-name-to-operation mappings (and lead defaults)
