@@ -655,6 +655,10 @@ class ToolpathView(QGraphicsView):
     def _select_contour_item(self, contour_id: str) -> None:
         self._apply_selection_style([contour_id], contour_id)
 
+    def _clear_selection(self) -> None:
+        self._apply_selection_style([], None)
+        self.contourSelected.emit("")
+
     def mousePressEvent(self, event) -> None:
         if event.button() in (Qt.MouseButton.MiddleButton, Qt.MouseButton.RightButton):
             self._panning = True
@@ -680,7 +684,8 @@ class ToolpathView(QGraphicsView):
                         self.tabPlaced.emit(contour_id, fraction)
                     event.accept()
                     return
-                super().mousePressEvent(event)
+                self._clear_selection()
+                event.accept()
                 return
             if self._multi_select:
                 contour_id = self._pick_marker(pos)
@@ -690,6 +695,9 @@ class ToolpathView(QGraphicsView):
                     self.contourToggled.emit(contour_id)
                     event.accept()
                     return
+                self._clear_selection()
+                event.accept()
+                return
             tab_key = self._pick_tab(pos)
             if tab_key is not None:
                 contour_id, tab_index = tab_key
@@ -718,6 +726,9 @@ class ToolpathView(QGraphicsView):
                 self.contourSelected.emit(contour_id)
                 event.accept()
                 return
+            self._clear_selection()
+            event.accept()
+            return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:

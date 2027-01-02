@@ -6,7 +6,7 @@ from pathlib import Path
 import ezdxf
 import pytest
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
@@ -196,6 +196,68 @@ def test_contour_selection_switches_between_nested_contours(
     assert workspace.state.current_override(hole.contour_id).anchor_fraction == pytest.approx(
         0.25, abs=0.03
     )
+
+    # Clicking blank view space clears the selection and selected panel.
+    blank = view.viewport().rect().topLeft() + QPoint(8, 8)
+    QTest.mouseClick(
+        view.viewport(),
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        blank,
+    )
+    process_events(0.1)
+    assert workspace.state.selected_contour_id is None
+    assert workspace.state.selected_contour_ids == []
+    assert view._selected_ids == set()
+    assert not workspace.selected_group.isEnabled()
+    assert workspace.selected_label.text() == "Click a contour in the view"
+
+
+def test_blank_click_clears_multiselect_and_tab_placement_keeps_mode(
+    vcp, machine_on, tmp_path
+):
+    path = _write_dxf(tmp_path / "blankselect.dxf")
+    workspace = vcp.dxf_workspace
+    vcp.mainTabWidget.setCurrentWidget(vcp.tab_dxf)
+    process_events(0.05)
+    workspace._load_dxf(str(path))
+    process_events(0.1)
+    cuts = workspace.state.toolpath.cuts
+    hole = next(c for c in cuts if c.role.value == "hole")
+    outer = next(c for c in cuts if c.role.value == "outer")
+    view = workspace.view
+    blank = view.viewport().rect().topLeft() + QPoint(8, 8)
+
+    workspace.btn_multi_select.setChecked(True)
+    process_events(0.05)
+    _click_contour(workspace, hole.contour_id)
+    _click_contour(workspace, outer.contour_id)
+    assert len(workspace.state.selected_contour_ids) == 2
+    QTest.mouseClick(
+        view.viewport(),
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        blank,
+    )
+    process_events(0.1)
+    assert workspace.state.selected_contour_ids == []
+    assert workspace.state.selected_contour_id is None
+    workspace.btn_multi_select.setChecked(False)
+    process_events(0.05)
+
+    _click_contour(workspace, outer.contour_id)
+    workspace.btn_place_tabs.setChecked(True)
+    process_events(0.05)
+    QTest.mouseClick(
+        view.viewport(),
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        blank,
+    )
+    process_events(0.1)
+    assert workspace.state.selected_contour_ids == []
+    assert workspace.btn_place_tabs.isChecked()
+    workspace.btn_place_tabs.setChecked(False)
 
 
 def test_toolpath_view_draws_kerf_band_and_direction_arrows(
