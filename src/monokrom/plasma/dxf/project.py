@@ -7,8 +7,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
-from .model import ContourOverride, LeadSettings, Placement
+from .model import ContourOverride, LayerDefaults, LeadSettings, Placement
 from .serialize import (
+    layer_defaults_from_dict,
+    layer_defaults_to_dict,
     lead_settings_from_dict,
     lead_settings_to_dict,
     override_from_dict,
@@ -34,6 +36,7 @@ class SidecarData:
     kerf_width: Optional[float] = None
     layer_operations: dict[str, str] = field(default_factory=dict)
     layer_no_kerf: dict[str, bool] = field(default_factory=dict)
+    layer_defaults: dict[str, LayerDefaults] = field(default_factory=dict)
     contours: dict[str, ContourOverride] = field(default_factory=dict)
     lead_settings: Optional[LeadSettings] = None
     placement: Placement = field(default_factory=Placement)
@@ -46,6 +49,10 @@ class SidecarData:
             "kerf_width": self.kerf_width,
             "layer_operations": dict(self.layer_operations),
             "layer_no_kerf": dict(self.layer_no_kerf),
+            "layer_defaults": {
+                name: layer_defaults_to_dict(defaults) or {}
+                for name, defaults in self.layer_defaults.items()
+            },
             "contours": {
                 contour_id: override_to_dict(override)
                 for contour_id, override in self.contours.items()
@@ -79,6 +86,15 @@ class SidecarData:
             for name, value in raw_no_kerf.items():
                 if isinstance(name, str):
                     layer_no_kerf[name] = bool(value)
+        layer_defaults: dict[str, LayerDefaults] = {}
+        raw_defaults = data.get("layer_defaults", {})
+        if isinstance(raw_defaults, dict):
+            for name, raw_value in raw_defaults.items():
+                if not isinstance(name, str):
+                    continue
+                layer_defaults[name] = (
+                    layer_defaults_from_dict(raw_value) or LayerDefaults()
+                )
         contours: dict[str, ContourOverride] = {}
         raw_contours = data.get("contours", {})
         if isinstance(raw_contours, dict):
@@ -107,6 +123,7 @@ class SidecarData:
                 kerf_width=kerf,
                 layer_operations=layer_operations,
                 layer_no_kerf=layer_no_kerf,
+                layer_defaults=layer_defaults,
                 contours=contours,
                 lead_settings=lead_settings,
                 placement=placement,

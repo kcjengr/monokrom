@@ -7,8 +7,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
-from .model import LeadSettings, Operation
-from .serialize import lead_settings_from_dict, lead_settings_to_dict, parse_operation
+from .model import LayerDefaults, LeadSettings, Operation
+from .serialize import (
+    layer_defaults_from_dict,
+    layer_defaults_to_dict,
+    lead_settings_from_dict,
+    lead_settings_to_dict,
+    parse_operation,
+)
 
 PRESETS_VERSION = 1
 
@@ -26,6 +32,7 @@ class Presets:
     layer_operations: dict[str, str] = field(default_factory=dict)
     lead_settings: Optional[LeadSettings] = None
     layer_no_kerf: dict[str, bool] = field(default_factory=dict)
+    layer_defaults: dict[str, LayerDefaults] = field(default_factory=dict)
 
     def operation_for(self, layer_name: str) -> Optional[Operation]:
         raw = self.layer_operations.get(layer_name)
@@ -41,6 +48,11 @@ class Presets:
                 else None
             ),
             "layer_no_kerf": dict(self.layer_no_kerf),
+            "layer_defaults": {
+                name: data
+                for name, defaults in self.layer_defaults.items()
+                if (data := layer_defaults_to_dict(defaults)) is not None
+            },
         }
 
     @classmethod
@@ -64,11 +76,21 @@ class Presets:
             for name, value in raw_no_kerf.items():
                 if isinstance(name, str):
                     no_kerf[name] = bool(value)
+        layer_defaults: dict[str, LayerDefaults] = {}
+        raw_defaults = data.get("layer_defaults", {})
+        if isinstance(raw_defaults, dict):
+            for name, raw_value in raw_defaults.items():
+                if not isinstance(name, str):
+                    continue
+                parsed = layer_defaults_from_dict(raw_value)
+                if parsed is not None:
+                    layer_defaults[name] = parsed
         return (
             cls(
                 layer_operations=layers,
                 lead_settings=lead_settings,
                 layer_no_kerf=no_kerf,
+                layer_defaults=layer_defaults,
             ),
             warnings,
         )

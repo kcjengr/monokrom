@@ -64,7 +64,9 @@ class CutStyleOverride:
     perforate: PerforateSettings = field(default_factory=PerforateSettings)
 
     def is_empty(self) -> bool:
-        return self.style is CutStyle.NORMAL
+        # A CutStyleOverride object is an explicit style choice. Inheriting the
+        # layer/global default is represented by ``None`` on the owner.
+        return False
 
 
 @dataclass
@@ -135,7 +137,21 @@ class ContourOverride:
             and self.anchor_fraction is None
             and (self.lead_in is None or self.lead_in.is_empty())
             and (self.lead_out is None or self.lead_out.is_empty())
-            and (self.cut_style is None or self.cut_style.is_empty())
+            and self.cut_style is None
+        )
+
+
+@dataclass
+class LayerDefaults:
+    lead_in: Optional[LeadOverride] = None
+    lead_out: Optional[LeadOverride] = None
+    cut_style: Optional[CutStyleOverride] = None
+
+    def is_empty(self) -> bool:
+        return (
+            (self.lead_in is None or self.lead_in.is_empty())
+            and (self.lead_out is None or self.lead_out.is_empty())
+            and self.cut_style is None
         )
 
 
@@ -158,6 +174,7 @@ class LayerInfo:
     operation: Operation = Operation.CUT
     source_index: int = 0
     no_kerf_compensation: bool = False
+    defaults: LayerDefaults = field(default_factory=LayerDefaults)
 
 
 @dataclass

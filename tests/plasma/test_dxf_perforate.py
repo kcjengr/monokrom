@@ -138,9 +138,14 @@ def test_cut_style_override_serialization(tmp_path):
     assert parsed.cut_style.perforate.cut_count == 4
     assert parsed.cut_style.perforate.placement is PerforatePlacement.ENDS
 
-    # Normal cut style is considered empty and is not serialized.
+    # An explicit Normal Cut override is preserved so it can override a layer
+    # default; inheritance is represented by cut_style=None.
     normal = ContourOverride(cut_style=CutStyleOverride())
-    assert override_to_dict(normal) == {}
+    normal_data = override_to_dict(normal)
+    assert normal_data["cut_style"]["style"] == "normal"
+    normal_parsed = override_from_dict(normal_data)
+    assert normal_parsed is not None
+    assert normal_parsed.cut_style.style is CutStyle.NORMAL
     assert override_from_dict({}) is None
 
 

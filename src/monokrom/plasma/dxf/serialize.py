@@ -7,6 +7,7 @@ from .model import (
     ContourOverride,
     CutStyle,
     CutStyleOverride,
+    LayerDefaults,
     LeadOverride,
     LeadSettings,
     LeadType,
@@ -193,6 +194,33 @@ def cut_style_from_dict(data) -> Optional[CutStyleOverride]:
     )
     override = CutStyleOverride(style=style, perforate=perforate)
     return None if override.is_empty() else override
+
+
+def layer_defaults_to_dict(defaults: Optional[LayerDefaults]) -> Optional[dict]:
+    if defaults is None or defaults.is_empty():
+        return None
+    result: dict = {}
+    lead_in = lead_override_to_dict(defaults.lead_in)
+    if lead_in is not None:
+        result["lead_in"] = lead_in
+    lead_out = lead_override_to_dict(defaults.lead_out)
+    if lead_out is not None:
+        result["lead_out"] = lead_out
+    cut_style = cut_style_to_dict(defaults.cut_style)
+    if cut_style is not None:
+        result["cut_style"] = cut_style
+    return result
+
+
+def layer_defaults_from_dict(data) -> Optional[LayerDefaults]:
+    if not isinstance(data, dict):
+        return None
+    defaults = LayerDefaults(
+        lead_in=lead_override_from_dict(data.get("lead_in")),
+        lead_out=lead_override_from_dict(data.get("lead_out")),
+        cut_style=cut_style_from_dict(data.get("cut_style")),
+    )
+    return None if defaults.is_empty() else defaults
 
 
 def placement_to_dict(placement: Placement) -> dict:
