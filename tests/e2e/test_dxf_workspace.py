@@ -8,7 +8,7 @@ import pytest
 
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QGraphicsItem, QWidget
 
 from monokrom.plasma.dxf.geometry import Point, point_tangent_at_fraction
 from monokrom.plasma.dxf.model import (
@@ -949,6 +949,40 @@ def test_dxf_tab_placement_drag_leads_and_clear(vcp, machine_on, tmp_path):
         lead_in is not None and lead_in.segments
         for lead_in, _ in cut.run_leads
     )
+
+    # New glyph visuals: hollow offset handles, bracket tab, cased leads,
+    # fixed screen markers, and selected-contour emphasis.
+    view = workspace.view
+    marker = view._start_markers[outer.contour_id]
+    assert marker.brush().style() == Qt.BrushStyle.NoBrush
+    assert (
+        marker.flags()
+        & QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations
+    )
+    key = (outer.contour_id, 0)
+    assert view._tab_handles[key].brush().style() == Qt.BrushStyle.NoBrush
+    center, handle_point = view._tab_grab_points[key]
+    assert center != handle_point
+    assert view._tab_casings[key].pen().widthF() > view._tab_bars[key].pen().widthF()
+    assert view._tab_bars[key].opacity() == pytest.approx(1.0)
+    assert len(view._tab_caps[key]) == 2
+    selected_cores = [
+        item
+        for contour_id, kind, item in view._glyph_meta
+        if contour_id == outer.contour_id and kind == "lead_core"
+    ]
+    unselected_cores = [
+        item
+        for contour_id, kind, item in view._glyph_meta
+        if contour_id != outer.contour_id and kind == "lead_core"
+    ]
+    assert selected_cores and unselected_cores
+    assert selected_cores[0].pen().widthF() == pytest.approx(4.0)
+    assert selected_cores[0].opacity() == pytest.approx(1.0)
+    assert unselected_cores[0].pen().widthF() == pytest.approx(2.5)
+    assert 0.0 < unselected_cores[0].opacity() < 1.0
+    assert any(kind == "lead_arrow" for _, kind, _ in view._glyph_meta)
+    assert any(kind == "pierce" for _, kind, _ in view._glyph_meta)
 
     # Changing global tab width rebuilds the tabs and updates the label.
     workspace.spin_tab_width.setValue(8.0)

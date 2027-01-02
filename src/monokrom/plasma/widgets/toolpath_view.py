@@ -44,6 +44,20 @@ ORIGIN_MARKER_COLOR = QColor("#ff4dd2")
 GAP_COLOR = QColor("#707070")
 TAB_COLOR = QColor("#ffd166")
 TAB_GAP_COLOR = QColor("#b38f2e")
+TAB_CASING_COLOR = QColor("#17120a")
+LEAD_CASING_COLOR = QColor("#050505")
+START_COLOR = QColor("#35e0ff")
+GLYPH_DIM_OPACITY = 0.45
+GLYPH_PEN_WIDTHS = {
+    "lead_casing": (7.0, 5.0),
+    "lead_core": (4.0, 2.5),
+    "tab_casing": (11.0, 7.0),
+    "tab_bar": (7.0, 4.0),
+    "tab_cap": (4.5, 2.5),
+    "tab_leader": (2.0, 1.5),
+    "tab_handle": (3.2, 2.0),
+    "start": (3.5, 2.0),
+}
 
 
 def _scene_point(p: Point) -> QPointF:
@@ -124,9 +138,19 @@ class ToolpathView(QGraphicsView):
         self._arrow_items: dict[str, list[QGraphicsPolygonItem]] = {}
         self._gap_items: dict[str, list[QGraphicsPathItem]] = {}
         self._tab_bars: dict[tuple[str, int], QGraphicsPathItem] = {}
+        self._tab_casings: dict[tuple[str, int], QGraphicsPathItem] = {}
         self._tab_handles: dict[tuple[str, int], QGraphicsEllipseItem] = {}
+        self._tab_leaders: dict[tuple[str, int], QGraphicsPathItem] = {}
+        self._tab_caps: dict[
+            tuple[str, int], tuple[QGraphicsPathItem, QGraphicsPathItem]
+        ] = {}
         self._tab_centers: dict[tuple[str, int], Point] = {}
+        self._tab_grab_points: dict[tuple[str, int], list[Point]] = {}
         self._tab_widths: dict[tuple[str, int], float] = {}
+        self._tab_offsets: dict[tuple[str, int], float] = {}
+        self._lead_core_items: list[QGraphicsPathItem] = []
+        self._pierce_items: list[QGraphicsPolygonItem] = []
+        self._glyph_meta: list[tuple[str, str, QGraphicsItem]] = []
         self._origin_marker: Optional[Point] = None
         self._origin_marker_items: list[QGraphicsItem] = []
         self._start_markers: dict[str, QGraphicsEllipseItem] = {}
@@ -275,6 +299,7 @@ class ToolpathView(QGraphicsView):
             color = QColor(SELECTED_COLOR) if selected else self._role_color(cut)
             for arrow in self._arrow_items.get(cid, []):
                 arrow.setBrush(QBrush(color))
+        self._apply_glyph_selection()
 
     def _make_arrow_item(
         self,
@@ -335,6 +360,220 @@ class ToolpathView(QGraphicsView):
         label.setZValue(9)
         return [marker, label]
 
+    @staticmethod
+    def _line_path(a: Point, b: Point) -> QPainterPath:
+        path = QPainterPath(_scene_point(a))
+        path.lineTo(_scene_point(b))
+        return path
+
+    @staticmethod
+    def _tab_geometry(
+        segments, fraction: float, width: float, offset: float
+    ) -> tuple[Point, Point, Point, Point, Point]:
+        point, tangent = point_tangent_at_fraction(segments, fraction)
+        half = width / 2.0
+        bar_start = Point(
+            point.x - tangent.x * half, point.y - tangent.y * half
+        )
+        bar_end = Point(
+            point.x + tangent.x * half, point.y + tangent.y * half
+        )
+        normal = Point(-tangent.y, tangent.x)
+        handle_point = Point(
+            point.x + normal.x * offset, point.y + normal.y * offset
+        )
+        return point, tangent, bar_start, bar_end, handle_point
+
+    def _add_glyph(
+        self,
+        scene,
+        contour_id: str,
+        kind: str,
+        item: QGraphicsItem,
+        z_value: float,
+    ) -> QGraphicsItem:
+        item.setZValue(z_value)
+        scene.addItem(item)
+        self._glyph_meta.append((contour_id, kind, item))
+        return item
+
+    def _draw_lead_glyph(self, scene, contour_id: str, lead, color: QColor) -> None:
+        lead_path = primitives_path(lead.segments)
+        casing = QGraphicsPathItem(lead_path)
+        casing_pen = QPen(LEAD_CASING_COLOR)
+        casing_pen.setCosmetic(True)
+        casing_pen.setWidthF(5.0)
+        casing_pen.setStyle(Qt.PenStyle.SolidLine)
+        casing_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        casing_pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        casing.setPen(casing_pen)
+        self._add_glyph(scene, contour_id, "lead_casing", casing, 2.8)
+
+        core = QGraphicsPathItem(lead_path)
+        core_pen = QPen(color)
+        core_pen.setCosmetic(True)
+        core_pen.setWidthF(2.5)
+        core_pen.setStyle(Qt.PenStyle.SolidLine)
+        core_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        core_pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        core.setPen(core_pen)
+        core.setData(0, ("lead", contour_id))
+        self._add_glyph(scene, contour_id, "lead_core", core, 3.0)
+        self._lead_core_items.append(core)
+
+        arrow_point, arrow_tangent = point_tangent_at_fraction(
+            lead.segments, 0.5
+        )
+        triangle = QPolygonF(
+            [
+                QPointF(8.0, 0.0),
+                QPointF(-5.0, 5.0),
+                QPointF(-5.0, -5.0),
+            ]
+        )
+        arrow = QGraphicsPolygonItem(triangle)
+        arrow.setFlag(
+            QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations,
+            True,
+        )
+        arrow.setPos(_scene_point(arrow_point))
+        arrow.setRotation(
+            degrees(atan2(-arrow_tangent.y, arrow_tangent.x))
+        )
+        arrow.setBrush(QBrush(color))
+        outline = QPen(ARROW_OUTLINE_COLOR)
+        outline.setCosmetic(True)
+        outline.setWidth(1)
+        arrow.setPen(outline)
+        self._add_glyph(scene, contour_id, "lead_arrow", arrow, 3.3)
+
+        if lead.pierce_point is not None:
+            diamond = QPolygonF(
+                [
+                    QPointF(0.0, -7.0),
+                    QPointF(7.0, 0.0),
+                    QPointF(0.0, 7.0),
+                    QPointF(-7.0, 0.0),
+                ]
+            )
+            pierce = QGraphicsPolygonItem(diamond)
+            pierce.setFlag(
+                QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations,
+                True,
+            )
+            pierce.setPos(
+                _scene_point(
+                    Point(lead.pierce_point[0], lead.pierce_point[1])
+                )
+            )
+            pierce.setBrush(QBrush(PIERCE_COLOR))
+            pierce_pen = QPen(QColor("#1a0505"))
+            pierce_pen.setCosmetic(True)
+            pierce_pen.setWidthF(1.5)
+            pierce.setPen(pierce_pen)
+            pierce.setData(0, ("pierce", contour_id))
+            self._add_glyph(scene, contour_id, "pierce", pierce, 4.0)
+            self._pierce_items.append(pierce)
+
+    def _build_tab_glyph(
+        self,
+        scene,
+        cut: ToolpathCut,
+        contour_id: str,
+        tab_index: int,
+        fraction: float,
+        extent: float,
+    ) -> None:
+        tab_width = cut.tab_width if cut.tab_width > 0 else max(
+            extent * 0.04, 1e-6
+        )
+        offset = max(extent * 0.035, tab_width * 0.8, 1e-6)
+        point, tangent, bar_start, bar_end, handle_point = self._tab_geometry(
+            cut.segments, fraction, tab_width, offset
+        )
+        bar_path = self._line_path(bar_start, bar_end)
+        casing = QGraphicsPathItem(bar_path)
+        casing_pen = QPen(TAB_CASING_COLOR)
+        casing_pen.setCosmetic(True)
+        casing_pen.setWidthF(7.0)
+        casing_pen.setStyle(Qt.PenStyle.SolidLine)
+        casing_pen.setCapStyle(Qt.PenCapStyle.SquareCap)
+        casing.setPen(casing_pen)
+        self._add_glyph(scene, contour_id, "tab_casing", casing, 11.4)
+
+        bar = QGraphicsPathItem(bar_path)
+        bar_pen = QPen(TAB_COLOR)
+        bar_pen.setCosmetic(True)
+        bar_pen.setWidthF(4.0)
+        bar_pen.setStyle(Qt.PenStyle.SolidLine)
+        bar_pen.setCapStyle(Qt.PenCapStyle.SquareCap)
+        bar.setPen(bar_pen)
+        self._add_glyph(scene, contour_id, "tab_bar", bar, 12.0)
+
+        rotation = degrees(atan2(-tangent.y, tangent.x))
+        caps: list[QGraphicsPathItem] = []
+        for endpoint in (bar_start, bar_end):
+            cap = QGraphicsPathItem()
+            cap_path = QPainterPath(QPointF(0.0, -7.0))
+            cap_path.lineTo(QPointF(0.0, 7.0))
+            cap.setPath(cap_path)
+            cap.setFlag(
+                QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations,
+                True,
+            )
+            cap.setPos(_scene_point(endpoint))
+            cap.setRotation(rotation)
+            cap_pen = QPen(TAB_COLOR)
+            cap_pen.setCosmetic(True)
+            cap_pen.setWidthF(2.5)
+            cap_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            cap.setPen(cap_pen)
+            self._add_glyph(scene, contour_id, "tab_cap", cap, 12.2)
+            caps.append(cap)
+
+        leader = QGraphicsPathItem(self._line_path(point, handle_point))
+        leader_pen = QPen(TAB_COLOR)
+        leader_pen.setCosmetic(True)
+        leader_pen.setWidthF(1.5)
+        leader_pen.setStyle(Qt.PenStyle.DotLine)
+        leader.setPen(leader_pen)
+        self._add_glyph(scene, contour_id, "tab_leader", leader, 11.8)
+
+        handle = QGraphicsEllipseItem(-7.0, -7.0, 14.0, 14.0)
+        handle.setFlag(
+            QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations,
+            True,
+        )
+        handle.setPos(_scene_point(handle_point))
+        handle.setBrush(QBrush(Qt.BrushStyle.NoBrush))
+        handle_pen = QPen(TAB_COLOR)
+        handle_pen.setCosmetic(True)
+        handle_pen.setWidthF(2.0)
+        handle.setPen(handle_pen)
+        handle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._add_glyph(scene, contour_id, "tab_handle", handle, 13.0)
+
+        key = (contour_id, tab_index)
+        self._tab_bars[key] = bar
+        self._tab_casings[key] = casing
+        self._tab_handles[key] = handle
+        self._tab_leaders[key] = leader
+        self._tab_caps[key] = (caps[0], caps[1])
+        self._tab_centers[key] = point
+        self._tab_grab_points[key] = [point, handle_point]
+        self._tab_widths[key] = tab_width
+        self._tab_offsets[key] = offset
+
+    def _apply_glyph_selection(self) -> None:
+        for contour_id, kind, item in self._glyph_meta:
+            selected = contour_id in self._selected_ids
+            item.setOpacity(1.0 if selected else GLYPH_DIM_OPACITY)
+            widths = GLYPH_PEN_WIDTHS.get(kind)
+            if widths is not None:
+                pen = item.pen()
+                pen.setWidthF(widths[0] if selected else widths[1])
+                item.setPen(pen)
+
     def _rebuild_scene(self) -> None:
         scene = self.scene()
         scene.clear()
@@ -344,9 +583,17 @@ class ToolpathView(QGraphicsView):
         self._arrow_items.clear()
         self._gap_items.clear()
         self._tab_bars.clear()
+        self._tab_casings.clear()
         self._tab_handles.clear()
+        self._tab_leaders.clear()
+        self._tab_caps.clear()
         self._tab_centers.clear()
+        self._tab_grab_points.clear()
         self._tab_widths.clear()
+        self._tab_offsets.clear()
+        self._lead_core_items.clear()
+        self._pierce_items.clear()
+        self._glyph_meta.clear()
         self._origin_marker_items.clear()
         self._start_markers.clear()
         self._drag_contour_id = None
@@ -461,69 +708,20 @@ class ToolpathView(QGraphicsView):
                     ]
                 for lead, color in leads_to_draw:
                     if lead is not None and lead.segments:
-                        lead_path = primitives_path(lead.segments)
-                        lead_item = QGraphicsPathItem(lead_path)
-                        pen = QPen(color)
-                        pen.setCosmetic(True)
-                        pen.setWidth(2)
-                        pen.setStyle(Qt.PenStyle.DashDotLine)
-                        lead_item.setPen(pen)
-                        lead_item.setZValue(3)
-                        lead_item.setData(0, ("lead", contour_id))
-                        scene.addItem(lead_item)
-                        if lead.pierce_point is not None:
-                            pierce = QGraphicsEllipseItem(-2, -2, 4, 4)
-                            pierce.setPos(
-                                _scene_point(
-                                    Point(lead.pierce_point[0], lead.pierce_point[1])
-                                )
-                            )
-                            pierce.setPen(QPen(PIERCE_COLOR))
-                            pierce.setBrush(QBrush(PIERCE_COLOR))
-                            pierce.setZValue(4)
-                            pierce.setData(0, ("pierce", contour_id))
-                            scene.addItem(pierce)
+                        self._draw_lead_glyph(
+                            scene, contour_id, lead, color
+                        )
 
                 if cut.tabs:
-                    tab_width = cut.tab_width if cut.tab_width > 0 else max(
-                        extent * 0.04, 1e-6
-                    )
-                    handle_radius = max(extent * 0.008, 1.5)
                     for tab_index, fraction in enumerate(cut.tabs):
-                        point, tangent = point_tangent_at_fraction(
-                            cut.segments, fraction
+                        self._build_tab_glyph(
+                            scene,
+                            cut,
+                            contour_id,
+                            tab_index,
+                            fraction,
+                            extent,
                         )
-                        bar_start = point - tangent * (tab_width / 2.0)
-                        bar_end = point + tangent * (tab_width / 2.0)
-                        bar_path = QPainterPath(_scene_point(bar_start))
-                        bar_path.lineTo(_scene_point(bar_end))
-                        bar = QGraphicsPathItem(bar_path)
-                        bar_pen = QPen(TAB_COLOR)
-                        bar_pen.setCosmetic(True)
-                        bar_pen.setWidth(6)
-                        bar_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-                        bar.setPen(bar_pen)
-                        bar.setZValue(12)
-                        scene.addItem(bar)
-                        handle = QGraphicsEllipseItem(
-                            -handle_radius,
-                            -handle_radius,
-                            2.0 * handle_radius,
-                            2.0 * handle_radius,
-                        )
-                        handle.setPos(_scene_point(point))
-                        handle.setBrush(QBrush(TAB_COLOR))
-                        handle.setPen(QPen(QColor("#3a2c00"), 1))
-                        handle.setZValue(13)
-                        handle.setCursor(
-                            Qt.CursorShape.PointingHandCursor
-                        )
-                        scene.addItem(handle)
-                        key = (contour_id, tab_index)
-                        self._tab_bars[key] = bar
-                        self._tab_handles[key] = handle
-                        self._tab_centers[key] = point
-                        self._tab_widths[key] = tab_width
 
                 # Cut order label at the start point.
                 start_point, _ = (
@@ -535,24 +733,28 @@ class ToolpathView(QGraphicsView):
                 label.setBrush(QBrush(QColor("#8fa8ff")))
                 label.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
                 label.setPos(_scene_point(start_point))
-                label.setZValue(8)
-                scene.addItem(label)
+                label.setTransform(label.transform().translate(12.0, -18.0))
+                self._add_glyph(scene, contour_id, "label", label, 8.0)
 
-                # Start point marker; draggable for closed contours.
-                marker_radius = max(0.5, extent * 0.004)
-                marker = QGraphicsEllipseItem(
-                    -marker_radius, -marker_radius,
-                    2.0 * marker_radius, 2.0 * marker_radius,
+                # Hollow start ring; draggable for closed contours.
+                marker = QGraphicsEllipseItem(-8.0, -8.0, 16.0, 16.0)
+                marker.setFlag(
+                    QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations,
+                    True,
                 )
                 marker.setPos(_scene_point(start_point))
-                marker.setBrush(QBrush(QColor("#ffe66d")))
-                marker.setPen(QPen(QColor("#222222")))
-                marker.setZValue(10)
+                marker.setBrush(QBrush(Qt.BrushStyle.NoBrush))
+                marker_pen = QPen(START_COLOR)
+                marker_pen.setCosmetic(True)
+                marker_pen.setWidthF(2.0)
+                marker.setPen(marker_pen)
                 marker.setData(0, ("marker", contour_id))
                 if cut.closed:
                     marker.setCursor(Qt.CursorShape.PointingHandCursor)
-                scene.addItem(marker)
+                self._add_glyph(scene, contour_id, "start", marker, 14.0)
                 self._start_markers[contour_id] = marker
+
+        self._apply_glyph_selection()
 
         if self._origin_marker is not None:
             self._origin_marker_items = self._make_origin_marker_items(
@@ -601,16 +803,17 @@ class ToolpathView(QGraphicsView):
 
     def _pick_tab(self, pos) -> Optional[tuple[str, int]]:
         best_key: Optional[tuple[str, int]] = None
-        best_distance = 14.0
-        for key, point in self._tab_centers.items():
-            marker_pos = self.mapFromScene(_scene_point(point))
-            dist = (
-                (marker_pos.x() - pos.x()) ** 2
-                + (marker_pos.y() - pos.y()) ** 2
-            ) ** 0.5
-            if dist <= best_distance:
-                best_distance = dist
-                best_key = key
+        best_distance = 18.0
+        for key, points in self._tab_grab_points.items():
+            for point in points:
+                marker_pos = self.mapFromScene(_scene_point(point))
+                dist = (
+                    (marker_pos.x() - pos.x()) ** 2
+                    + (marker_pos.y() - pos.y()) ** 2
+                ) ** 0.5
+                if dist <= best_distance:
+                    best_distance = dist
+                    best_key = key
         return best_key
 
     def _update_tab_glyph(
@@ -619,20 +822,36 @@ class ToolpathView(QGraphicsView):
         key = (contour_id, tab_index)
         cut = self._cut_map.get(contour_id)
         bar = self._tab_bars.get(key)
+        casing = self._tab_casings.get(key)
         handle = self._tab_handles.get(key)
-        if cut is None or bar is None or handle is None:
+        leader = self._tab_leaders.get(key)
+        caps = self._tab_caps.get(key)
+        if (
+            cut is None
+            or bar is None
+            or casing is None
+            or handle is None
+            or leader is None
+            or caps is None
+        ):
             return
-        point, tangent = point_tangent_at_fraction(
-            cut.segments, fraction
-        )
         width = self._tab_widths.get(key, cut.tab_width)
-        bar_start = point - tangent * (width / 2.0)
-        bar_end = point + tangent * (width / 2.0)
-        bar_path = QPainterPath(_scene_point(bar_start))
-        bar_path.lineTo(_scene_point(bar_end))
+        offset = self._tab_offsets.get(key, cut.tab_width)
+        point, tangent, bar_start, bar_end, handle_point = self._tab_geometry(
+            cut.segments, fraction, width, offset
+        )
+        bar_path = self._line_path(bar_start, bar_end)
         bar.setPath(bar_path)
-        handle.setPos(_scene_point(point))
+        casing.setPath(bar_path)
+        rotation = degrees(atan2(-tangent.y, tangent.x))
+        caps[0].setPos(_scene_point(bar_start))
+        caps[0].setRotation(rotation)
+        caps[1].setPos(_scene_point(bar_end))
+        caps[1].setRotation(rotation)
+        leader.setPath(self._line_path(point, handle_point))
+        handle.setPos(_scene_point(handle_point))
         self._tab_centers[key] = point
+        self._tab_grab_points[key] = [point, handle_point]
 
     def _pick_contour(self, pos) -> Optional[str]:
         scene_pos = self.mapToScene(pos)
