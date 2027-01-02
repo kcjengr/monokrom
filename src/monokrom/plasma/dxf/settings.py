@@ -6,6 +6,7 @@ from .model import GenerationSettings, LeadSettings
 DEFAULT_FLATTEN_MM = 0.05
 DEFAULT_CHAIN_MM = 0.01
 DEFAULT_LEADIN_MM = 4.0
+DEFAULT_TAB_MM = 5.0
 
 
 def machine_unit_mm(metric: bool) -> float:
@@ -27,4 +28,5 @@ def default_generation_settings(metric: bool) -> GenerationSettings:
             lead_out_length=lead,
             lead_out_radius=lead,
         ),
+        tab_width=DEFAULT_TAB_MM / unit,
     )

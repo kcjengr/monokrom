@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import math
 from pathlib import Path
 from typing import Optional
 
@@ -154,6 +155,10 @@ class DxfWorkspaceState:
         }
         if self.presets.lead_settings is not None:
             self.settings.lead_settings = copy.deepcopy(self.presets.lead_settings)
+        if self.presets.tab_width is not None:
+            self.settings.tab_width = max(
+                0.0, float(self.presets.tab_width)
+            )
 
         sidecar, warnings, error = load_sidecar(str(path))
         self.sidecar_warnings.extend(warnings)
@@ -175,6 +180,8 @@ class DxfWorkspaceState:
 
         if sidecar.lead_settings is not None:
             self.settings.lead_settings = sidecar.lead_settings
+        if sidecar.tab_width is not None:
+            self.settings.tab_width = max(0.0, float(sidecar.tab_width))
         for layer in model.layers:
             preset_op = self.presets.operation_for(layer.name)
             if preset_op is not None:
@@ -344,6 +351,7 @@ class DxfWorkspaceState:
                 if not override.is_empty()
             },
             lead_settings=copy.deepcopy(self.settings.lead_settings),
+            tab_width=self.settings.tab_width,
             placement=copy.deepcopy(self.placement),
         )
         error = save_sidecar(self.source_path, data)
@@ -364,6 +372,7 @@ class DxfWorkspaceState:
             if not defaults.is_empty()
         }
         self.presets.lead_settings = copy.deepcopy(self.settings.lead_settings)
+        self.presets.tab_width = self.settings.tab_width
         error = save_presets(self.presets, self.presets_path)
         if error and error not in self.sidecar_warnings:
             self.sidecar_warnings.append(error)
@@ -507,6 +516,116 @@ class DxfWorkspaceState:
             placement,
         )
 
+    @staticmethod
+    def _normalize_tab_fractions(tabs) -> list[float]:
+        values: list[float] = []
+        for value in tabs:
+            try:
+                fraction = float(value)
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(fraction):
+                values.append(fraction % 1.0)
+        values.sort()
+        return values
+
+    def set_tab_width(self, width: float) -> None:
+        try:
+            value = max(0.0, float(width))
+        except (TypeError, ValueError):
+            return
+        if self.settings.tab_width == value:
+            return
+        if self.model is None:
+            self.settings.tab_width = value
+            return
+        self._push_undo()
+        self.settings.tab_width = value
+        self.regenerate()
+        self._persist()
+        self._save_presets()
+
+    def set_tabs(self, contour_id: str, tabs) -> bool:
+        contour = self.contour(contour_id)
+        if contour is None or not contour.closed:
+            return False
+        normalized = self._normalize_tab_fractions(tabs)
+        if normalized == self.current_override(contour_id).tabs:
+            return False
+
+        def mutate(override: ContourOverride) -> None:
+            override.tabs = normalized
+            if not override.tabs:
+                override.tab_leads = False
+
+        self._mutate_override(contour_id, mutate)
+        return True
+
+    def add_tab(self, contour_id: str, fraction: float) -> bool:
+        contour = self.contour(contour_id)
+        if contour is None or not contour.closed:
+            return False
+        tabs = list(self.current_override(contour_id).tabs)
+        tabs.append(fraction)
+        return self.set_tabs(contour_id, tabs)
+
+    def move_tab(
+        self, contour_id: str, index: int, fraction: float
+    ) -> bool:
+        tabs = list(self.current_override(contour_id).tabs)
+        if index < 0 or index >= len(tabs):
+            return False
+        tabs[index] = fraction
+        return self.set_tabs(contour_id, tabs)
+
+    def remove_tab(self, contour_id: str, index: int) -> bool:
+        tabs = list(self.current_override(contour_id).tabs)
+        if index < 0 or index >= len(tabs):
+            return False
+        tabs.pop(index)
+        return self.set_tabs(contour_id, tabs)
+
+    def clear_tabs(self, contour_id: str) -> bool:
+        return self.set_tabs(contour_id, [])
+
+    def batch_clear_tabs(self, contour_ids) -> None:
+        if self.model is None:
+            return
+        ids = [
+            cid
+            for cid in contour_ids
+            if self.contour(cid) is not None
+            and self.current_override(cid).tabs
+        ]
+        if not ids:
+            return
+        self._push_undo()
+        for contour_id in ids:
+            override = copy.deepcopy(self.current_override(contour_id))
+            override.tabs = []
+            override.tab_leads = False
+            if override.is_empty():
+                self.overrides.pop(contour_id, None)
+            else:
+                self.overrides[contour_id] = override
+        self.regenerate()
+        self._persist()
+
+    def set_tab_leads(self, contour_id: str, enabled: bool) -> bool:
+        contour = self.contour(contour_id)
+        if contour is None or not contour.closed:
+            return False
+        current = self.current_override(contour_id)
+        value = bool(enabled) and bool(current.tabs)
+        if current.tab_leads == value:
+            return False
+
+        def mutate(override: ContourOverride) -> None:
+            override.tab_leads = value
+
+        self._mutate_override(contour_id, mutate)
+        return True
+
     def set_cut_style(
         self, contour_id: str, cut_style: Optional[CutStyleOverride]
     ) -> None:
@@ -639,9 +758,17 @@ class DxfWorkspaceState:
 
         self._mutate_override(contour_id, mutate)
 
+    @staticmethod
+    def _reverse_override_tabs(override: ContourOverride) -> None:
+        if override.tabs:
+            override.tabs = sorted(
+                (1.0 - fraction) % 1.0 for fraction in override.tabs
+            )
+
     def reverse_contour(self, contour_id: str) -> None:
         def mutate(override: ContourOverride) -> None:
             override.reversed = not override.reversed
+            self._reverse_override_tabs(override)
 
         self._mutate_override(contour_id, mutate)
 
@@ -752,6 +879,7 @@ class DxfWorkspaceState:
     def batch_reverse(self, contour_ids) -> None:
         def mutate(override: ContourOverride) -> None:
             override.reversed = not override.reversed
+            DxfWorkspaceState._reverse_override_tabs(override)
 
         self.batch_update_overrides(contour_ids, mutate)
 

@@ -130,6 +130,10 @@ def override_to_dict(override: ContourOverride) -> dict:
     cut_style = cut_style_to_dict(override.cut_style)
     if cut_style is not None:
         result["cut_style"] = cut_style
+    if override.tabs:
+        result["tabs"] = [float(fraction) for fraction in override.tabs]
+    if override.tab_leads:
+        result["tab_leads"] = True
     return result
 
 
@@ -145,6 +149,14 @@ def override_from_dict(data) -> Optional[ContourOverride]:
             role = Role(str(raw_role))
         except ValueError:
             role = None
+    raw_tabs = data.get("tabs", [])
+    tabs: list[float] = []
+    if isinstance(raw_tabs, list):
+        for value in raw_tabs:
+            fraction = _float_or_none(value)
+            if fraction is not None and fraction == fraction:
+                tabs.append(fraction % 1.0)
+    tabs.sort()
     override = ContourOverride(
         operation=parse_operation(data.get("operation")),
         role=role,
@@ -154,6 +166,8 @@ def override_from_dict(data) -> Optional[ContourOverride]:
         lead_in=lead_override_from_dict(data.get("lead_in")),
         lead_out=lead_override_from_dict(data.get("lead_out")),
         cut_style=cut_style_from_dict(data.get("cut_style")),
+        tabs=tabs,
+        tab_leads=bool(data.get("tab_leads", False)),
     )
     return None if override.is_empty() else override
 

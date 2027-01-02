@@ -42,6 +42,7 @@ class PlacementMode(str, Enum):
 class CutStyle(str, Enum):
     NORMAL = "normal"
     PERFORATE = "perforate"
+    TABS = "tabs"
 
 
 class PerforatePlacement(str, Enum):
@@ -127,6 +128,8 @@ class ContourOverride:
     lead_in: Optional[LeadOverride] = None
     lead_out: Optional[LeadOverride] = None
     cut_style: Optional[CutStyleOverride] = None
+    tabs: list[float] = field(default_factory=list)
+    tab_leads: bool = False
 
     def is_empty(self) -> bool:
         return (
@@ -138,6 +141,8 @@ class ContourOverride:
             and (self.lead_in is None or self.lead_in.is_empty())
             and (self.lead_out is None or self.lead_out.is_empty())
             and self.cut_style is None
+            and not self.tabs
+            and not self.tab_leads
         )
 
 
@@ -239,6 +244,10 @@ class ToolpathCut:
     cut_style: CutStyle = CutStyle.NORMAL
     cut_runs: Optional[list[list[Primitive]]] = None
     cut_gaps: Optional[list[list[Primitive]]] = None
+    run_leads: Optional[list[tuple[Optional[Lead], Optional[Lead]]]] = None
+    tabs: list[float] = field(default_factory=list)
+    tab_width: float = 0.0
+    tab_primary: int = 0
     perforate_count: int = 0
     perforate_gap: float = 0.0
 
@@ -272,6 +281,7 @@ class GenerationSettings:
     flatten_tolerance: float = 0.05
     collision_flatten_tolerance: float = 0.05
     lead_settings: LeadSettings = field(default_factory=LeadSettings)
+    tab_width: float = 5.0
 
 
 @dataclass

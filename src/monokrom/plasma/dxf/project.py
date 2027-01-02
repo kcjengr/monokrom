@@ -40,6 +40,7 @@ class SidecarData:
     layer_defaults: dict[str, LayerDefaults] = field(default_factory=dict)
     contours: dict[str, ContourOverride] = field(default_factory=dict)
     lead_settings: Optional[LeadSettings] = None
+    tab_width: Optional[float] = None
     placement: Placement = field(default_factory=Placement)
 
     def to_dict(self) -> dict:
@@ -65,6 +66,7 @@ class SidecarData:
                 if self.lead_settings is not None
                 else None
             ),
+            "tab_width": self.tab_width,
             "placement": placement_to_dict(self.placement),
         }
 
@@ -116,6 +118,11 @@ class SidecarData:
         raw_leads = data.get("lead_settings")
         if raw_leads is not None:
             lead_settings = lead_settings_from_dict(raw_leads)
+        tab_width = data.get("tab_width")
+        try:
+            tab_width = max(0.0, float(tab_width)) if tab_width is not None else None
+        except (TypeError, ValueError):
+            tab_width = None
         placement, placement_warnings = placement_from_dict(data.get("placement"))
         warnings.extend(placement_warnings)
         kerf = data.get("kerf_width")
@@ -135,6 +142,7 @@ class SidecarData:
                 layer_defaults=layer_defaults,
                 contours=contours,
                 lead_settings=lead_settings,
+                tab_width=tab_width,
                 placement=placement,
             ),
             warnings,
