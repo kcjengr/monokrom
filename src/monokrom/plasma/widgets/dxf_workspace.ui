@@ -346,10 +346,7 @@ Tabs</string>
            </attribute>
            <layout class="QVBoxLayout" name="verticalLayout_2">
             <item>
-             <widget class="QGroupBox" name="layers_group">
-              <property name="title">
-               <string/>
-              </property>
+             <widget class="QWidget" name="layers_group">
               <layout class="QVBoxLayout" name="layers_layout">
                <item>
                 <layout class="QHBoxLayout" name="layer_order_layout">
@@ -465,12 +462,9 @@ Tabs</string>
                 </widget>
                </item>
                <item>
-                <widget class="QGroupBox" name="layer_defaults_group">
+                <widget class="QWidget" name="layer_defaults_group">
                  <property name="enabled">
                   <bool>false</bool>
-                 </property>
-                 <property name="title">
-                  <string>Layer Defaults</string>
                  </property>
                  <layout class="QVBoxLayout" name="layer_defaults_layout">
                   <item>
