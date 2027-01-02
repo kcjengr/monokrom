@@ -11,7 +11,14 @@ from .geometry import (
     reverse_segments,
     segments_intersect,
 )
-from .leads import CollisionIndex, place_leads
+from .leads import (
+    CollisionIndex,
+    candidate_fractions,
+    effective_lead_in,
+    effective_lead_out,
+    place_leads,
+    place_tab_leads,
+)
 from .model import (
     Contour,
     ContourOverride,
@@ -35,6 +42,7 @@ from .perforate import (
     perforation_gaps,
     segments_length,
 )
+from .tabs import build_tab_layout
 from .topology import build_containment
 
 
@@ -233,7 +241,12 @@ def build_toolpath(
 
         cut_runs = None
         cut_gaps = None
+        run_leads = None
         cut_style = CutStyle.NORMAL
+        tab_fractions: list[float] = []
+        tab_width = 0.0
+        tab_primary = 0
+        cut_start_fraction = 0.0
         perforate_count = 0
         perforate_gap = 0.0
         contour_cut_style = override.cut_style if override is not None else None
@@ -298,6 +311,56 @@ def build_toolpath(
                 perforate_count = layout.count
                 perforate_gap = layout.gap
 
+        requested_tabs = list(override.tabs) if override is not None else []
+        if requested_tabs:
+            if not contour.closed:
+                warnings.append(
+                    DxfWarning(
+                        "tabs_open_contour",
+                        "Tabs apply only to closed contours; ignored",
+                        layer=contour.layer,
+                        contour_id=contour.id,
+                    )
+                )
+            else:
+                preferred = None
+                if override is not None and override.anchor_fraction is not None:
+                    preferred = override.anchor_fraction
+                else:
+                    temp_cut = ToolpathCut(
+                        contour_id=contour.id,
+                        layer=contour.layer,
+                        segments=offset_segments,
+                        role=role,
+                        closed=True,
+                    )
+                    candidates = candidate_fractions(temp_cut)
+                    if candidates:
+                        preferred = candidates[0][0]
+                tab_layout, tab_warnings = build_tab_layout(
+                    offset_segments,
+                    requested_tabs,
+                    settings.tab_width,
+                    preferred_fraction=preferred,
+                )
+                for message in tab_warnings:
+                    warnings.append(
+                        DxfWarning(
+                            "tabs",
+                            message,
+                            layer=contour.layer,
+                            contour_id=contour.id,
+                        )
+                    )
+                if tab_layout is not None:
+                    cut_runs = tab_layout.runs
+                    cut_gaps = tab_layout.gaps
+                    cut_style = CutStyle.TABS
+                    tab_fractions = tab_layout.tabs
+                    tab_width = tab_layout.width
+                    tab_primary = tab_layout.primary_index
+                    cut_start_fraction = tab_layout.start_fraction
+
         cut = ToolpathCut(
             contour_id=contour.id,
             layer=contour.layer,
@@ -310,6 +373,11 @@ def build_toolpath(
             cut_style=cut_style,
             cut_runs=cut_runs,
             cut_gaps=cut_gaps,
+            run_leads=run_leads,
+            tabs=tab_fractions,
+            tab_width=tab_width,
+            tab_primary=tab_primary,
+            start_fraction=cut_start_fraction,
             perforate_count=perforate_count,
             perforate_gap=perforate_gap,
         )
@@ -344,6 +412,46 @@ def build_toolpath(
             layer_defaults = (
                 layer_info.defaults if layer_info is not None else None
             )
+            if cut.cut_style is CutStyle.TABS and cut.cut_runs:
+                lead_in_settings = effective_lead_in(
+                    settings.lead_settings,
+                    override.lead_in if override is not None else None,
+                    layer_defaults.lead_in
+                    if layer_defaults is not None
+                    else None,
+                )
+                lead_out_settings = effective_lead_out(
+                    settings.lead_settings,
+                    override.lead_out if override is not None else None,
+                    layer_defaults.lead_out
+                    if layer_defaults is not None
+                    else None,
+                )
+                run_leads, lead_warnings = place_tab_leads(
+                    cut,
+                    cut.cut_runs,
+                    lead_in_settings,
+                    lead_out_settings,
+                    bool(override is not None and override.tab_leads),
+                    scrap_left_by_id.get(cut.contour_id, True),
+                    containment,
+                    collision,
+                    settings.collision_flatten_tolerance,
+                )
+                cut.run_leads = run_leads
+                cut.lead_in = None
+                cut.lead_out = None
+                for message in lead_warnings:
+                    cut.warnings.append(message)
+                    warnings.append(
+                        DxfWarning(
+                            "lead",
+                            message,
+                            layer=cut.layer,
+                            contour_id=cut.contour_id,
+                        )
+                    )
+                continue
             result = place_leads(
                 cut,
                 settings.lead_settings,

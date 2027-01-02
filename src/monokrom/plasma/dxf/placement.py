@@ -160,6 +160,20 @@ def translate_toolpath(toolpath: Toolpath, dx: float, dy: float) -> Toolpath:
                     if cut.cut_gaps is not None
                     else None
                 ),
+                run_leads=(
+                    [
+                        (
+                            _translate_lead(lead_in, dx, dy),
+                            _translate_lead(lead_out, dx, dy),
+                        )
+                        for lead_in, lead_out in cut.run_leads
+                    ]
+                    if cut.run_leads is not None
+                    else None
+                ),
+                tabs=list(cut.tabs),
+                tab_width=cut.tab_width,
+                tab_primary=cut.tab_primary,
                 perforate_count=cut.perforate_count,
                 perforate_gap=cut.perforate_gap,
             )

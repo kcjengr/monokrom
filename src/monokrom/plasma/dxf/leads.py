@@ -502,3 +502,98 @@ def place_leads(
     warnings.extend(issues)
     warnings.append("No collision-free lead placement found; least-conflicting position used")
     return LeadPlacementResult(fraction, lead_in, lead_out, warnings)
+
+
+def place_tab_leads(
+    cut: ToolpathCut,
+    runs: Sequence[Sequence[Primitive]],
+    lead_in_settings: EffectiveLeadIn,
+    lead_out_settings: EffectiveLeadOut,
+    tab_leads_enabled: bool,
+    scrap_left: bool,
+    containment: Containment,
+    collision: CollisionIndex,
+    flatten_tolerance: float,
+) -> tuple[list[tuple[Optional[Lead], Optional[Lead]]], list[str]]:
+    """Place optional leads on the runs of a tabbed closed contour.
+
+    Run 0 starts at the primary tab break and the final run ends at that same
+    break; those edges receive the contour's normal lead-in/lead-out. Other
+    tab-break edges receive leads only when ``tab_leads_enabled`` is set.
+    """
+    result: list[tuple[Optional[Lead], Optional[Lead]]] = []
+    warnings: list[str] = []
+    if not runs:
+        return result, warnings
+    last_index = len(runs) - 1
+    need_in = (
+        lead_in_settings.enabled
+        and lead_in_settings.type is not LeadType.NONE
+    )
+    need_out = (
+        lead_out_settings.enabled
+        and lead_out_settings.type is not LeadType.NONE
+    )
+
+    for index, run in enumerate(runs):
+        if not run:
+            result.append((None, None))
+            continue
+        allow_in = index == 0 or tab_leads_enabled
+        allow_out = index == last_index or tab_leads_enabled
+        lead_in: Optional[Lead] = None
+        if allow_in and need_in:
+            point = primitive_start(run[0])
+            tangent = primitive_tangent_at(run[0], 0.0)
+            candidate = build_lead_in(
+                point, tangent, lead_in_settings, scrap_left
+            )
+            if candidate.segments:
+                issues = validate_lead(
+                    candidate,
+                    cut.contour_id,
+                    containment,
+                    collision,
+                    flatten_tolerance,
+                )
+                if issues:
+                    candidate.valid = False
+                    candidate.warnings.extend(issues)
+                    label = (
+                        "Lead-in at primary start"
+                        if index == 0
+                        else f"Lead-in at tab break {index + 1}"
+                    )
+                    warnings.append(f"{label}: " + "; ".join(issues))
+                lead_in = candidate
+
+        lead_out: Optional[Lead] = None
+        if allow_out and need_out:
+            point = primitive_end(run[-1])
+            tangent = primitive_tangent_at(run[-1], 1.0)
+            candidate = build_lead_out(
+                point, tangent, lead_out_settings, scrap_left
+            )
+            if candidate.segments:
+                issues = validate_lead(
+                    candidate,
+                    cut.contour_id,
+                    containment,
+                    collision,
+                    flatten_tolerance,
+                )
+                if issues:
+                    candidate.valid = False
+                    candidate.warnings.extend(issues)
+                    label = (
+                        "Lead-out at primary end"
+                        if index == last_index
+                        else f"Lead-out at tab break {index + 1}"
+                    )
+                    warnings.append(f"{label}: " + "; ".join(issues))
+                lead_out = candidate
+
+        result.append((lead_in, lead_out))
+        collision.add_lead(cut.contour_id, lead_in)
+        collision.add_lead(cut.contour_id, lead_out)
+    return result, warnings

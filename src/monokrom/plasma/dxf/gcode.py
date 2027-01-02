@@ -106,6 +106,29 @@ def emit_gcode(toolpath: Toolpath, process: ProcessSnapshot) -> list[str]:
                 emitter.primitives(run)
                 qs.stop_cut(lines)
             continue
+        if cut.cut_style is CutStyle.TABS and cut.cut_runs:
+            run_leads = cut.run_leads or []
+            for index, run in enumerate(cut.cut_runs):
+                if not run:
+                    continue
+                lead_in = None
+                lead_out = None
+                if index < len(run_leads):
+                    lead_in, lead_out = run_leads[index]
+                if lead_in is not None and lead_in.segments:
+                    emitter.rapid(
+                        geometry.primitive_start(lead_in.segments[0])
+                    )
+                    qs.start_cut(lines)
+                    emitter.primitives(lead_in.segments)
+                else:
+                    emitter.rapid(geometry.primitive_start(run[0]))
+                    qs.start_cut(lines)
+                emitter.primitives(run)
+                if lead_out is not None and lead_out.segments:
+                    emitter.primitives(lead_out.segments)
+                qs.stop_cut(lines)
+            continue
         if cut.closed:
             if len(cut.segments) == 1 and isinstance(cut.segments[0], Circle):
                 circle = cut.segments[0]
