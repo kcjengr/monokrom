@@ -375,6 +375,24 @@ Tabs</string>
                  </item>
                  <item>
                   <widget class="QPushButton" name="btn_layer_up">
+                   <property name="sizePolicy">
+                    <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+                     <horstretch>0</horstretch>
+                     <verstretch>0</verstretch>
+                    </sizepolicy>
+                   </property>
+                   <property name="minimumSize">
+                    <size>
+                     <width>120</width>
+                     <height>40</height>
+                    </size>
+                   </property>
+                   <property name="maximumSize">
+                    <size>
+                     <width>120</width>
+                     <height>40</height>
+                    </size>
+                   </property>
                    <property name="toolTip">
                     <string>Move the selected layer earlier in cut order</string>
                    </property>
@@ -385,6 +403,24 @@ Tabs</string>
                  </item>
                  <item>
                   <widget class="QPushButton" name="btn_layer_down">
+                   <property name="sizePolicy">
+                    <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+                     <horstretch>0</horstretch>
+                     <verstretch>0</verstretch>
+                    </sizepolicy>
+                   </property>
+                   <property name="minimumSize">
+                    <size>
+                     <width>120</width>
+                     <height>40</height>
+                    </size>
+                   </property>
+                   <property name="maximumSize">
+                    <size>
+                     <width>120</width>
+                     <height>40</height>
+                    </size>
+                   </property>
                    <property name="toolTip">
                     <string>Move the selected layer later in cut order</string>
                    </property>
