@@ -23,10 +23,14 @@ from PySide6.QtWidgets import (
 
 from ..dxf.model import (
     ContourOverride,
+    CutStyle,
+    CutStyleOverride,
     LeadOverride,
     LeadSettings,
     LeadType,
     Operation,
+    PerforatePlacement,
+    PerforateSettings,
     Placement,
     PlacementMode,
     Role,
@@ -109,6 +113,7 @@ class DxfWorkspace(QWidget):
         self._setup_override_controls()
         self._populate_combos()
         self._setup_placement_controls()
+        self._setup_cut_style_controls()
         self._connect_signals()
 
     def _setup_placement_controls(self) -> None:
@@ -133,6 +138,34 @@ class DxfWorkspace(QWidget):
             self._on_placement_control_changed
         )
         self.btn_origin_reset.clicked.connect(self._reset_placement)
+
+    def _setup_cut_style_controls(self) -> None:
+        self.cmb_cut_style.addItem("Normal Cut", CutStyle.NORMAL.value)
+        self.cmb_cut_style.addItem("Perforate", CutStyle.PERFORATE.value)
+        self.cmb_cut_style.addItem("Tabs", "tabs")
+        model = self.cmb_cut_style.model()
+        if hasattr(model, "item"):
+            tabs_item = model.item(self.cmb_cut_style.count() - 1)
+            if tabs_item is not None:
+                tabs_item.setEnabled(False)
+        self.cmb_perforate_placement.addItem(
+            "Center", PerforatePlacement.CENTER.value
+        )
+        self.cmb_perforate_placement.addItem(
+            "Ends", PerforatePlacement.ENDS.value
+        )
+        self.cmb_cut_style.currentIndexChanged.connect(
+            self._on_cut_style_changed
+        )
+        self.cmb_perforate_placement.currentIndexChanged.connect(
+            self._on_perforate_settings_changed
+        )
+        self.spin_perforate_cut_size.valueChanged.connect(
+            self._on_perforate_settings_changed
+        )
+        self.spin_perforate_count.valueChanged.connect(
+            self._on_perforate_settings_changed
+        )
 
     def _setup_override_controls(self) -> None:
         self._override_controls = {
@@ -249,6 +282,7 @@ class DxfWorkspace(QWidget):
     def _refresh_view_and_status(self) -> None:
         self._updating = True
         try:
+            self._refresh_selected()
             self._refresh_warnings()
             self._refresh_buttons()
             self._refresh_placement()
@@ -356,6 +390,124 @@ class DxfWorkspace(QWidget):
                 controls["use_" + field].setChecked(value is not None)
                 if value is not None:
                     controls[field].setValue(value)
+        self._refresh_cut_style_controls(contour)
+
+    def _refresh_cut_style_controls(self, contour) -> None:
+        combo_model = self.cmb_cut_style.model()
+        if hasattr(combo_model, "item"):
+            for index in range(self.cmb_cut_style.count()):
+                if self.cmb_cut_style.itemData(index) == CutStyle.PERFORATE.value:
+                    item = combo_model.item(index)
+                    if item is not None:
+                        item.setEnabled(not contour.closed)
+
+        override = self.state.current_override(contour.id)
+        cut_style = override.cut_style
+        style = cut_style.style if cut_style is not None else CutStyle.NORMAL
+        if contour.closed and style is CutStyle.PERFORATE:
+            style = CutStyle.NORMAL
+        self._set_combo_data(self.cmb_cut_style, style)
+        self.cut_style_stack.setCurrentIndex(
+            1 if style is CutStyle.PERFORATE else 0
+        )
+        self.selected_contour_tabs.setTabEnabled(
+            0, style is not CutStyle.PERFORATE
+        )
+        self.selected_contour_tabs.setTabEnabled(
+            1, style is not CutStyle.PERFORATE
+        )
+
+        if style is CutStyle.PERFORATE and cut_style is not None:
+            settings = cut_style.perforate
+            cut_size = settings.cut_size
+            count = settings.cut_count
+            placement = settings.placement
+            layout = self.state.perforation_layouts.get(contour.id)
+            if layout is None:
+                layout = self.state.perforation_preview(
+                    contour.id, cut_size, count, placement
+                )
+        else:
+            defaults = self.state.default_perforate_settings(contour.id)
+            if defaults is not None:
+                cut_size = defaults.cut_size
+                count = defaults.cut_count
+                placement = defaults.placement
+            else:
+                unit = 25.4 if not self.state.metric else 1.0
+                cut_size = 20.0 / unit
+                count = 0
+                placement = PerforatePlacement.CENTER
+            layout = self.state.perforation_preview(
+                contour.id, cut_size, count, placement
+            )
+        self.spin_perforate_cut_size.setValue(cut_size)
+        self.spin_perforate_count.setValue(int(count))
+        self._set_combo_data(self.cmb_perforate_placement, placement)
+        unit_label = self._unit_label()
+        self.spin_perforate_cut_size.setSuffix(f" {unit_label}")
+        gap = layout.gap if layout is not None else 0.0
+        self.lbl_perforate_gap.setText(f"{gap:.3f} {unit_label}")
+
+    def _on_cut_style_changed(self, *_args) -> None:
+        if self._updating or self.state.model is None:
+            return
+        contour_id = self.state.selected_contour_id
+        contour = self.state.contour(contour_id)
+        if contour is None:
+            return
+        style_data = self.cmb_cut_style.currentData()
+        try:
+            style = CutStyle(str(style_data))
+        except ValueError:
+            return
+        if style is CutStyle.PERFORATE:
+            if contour.closed:
+                return
+            current = self.state.current_override(contour_id).cut_style
+            if current is not None and current.style is CutStyle.PERFORATE:
+                settings = current.perforate
+            else:
+                settings = self.state.default_perforate_settings(contour_id)
+                if settings is None:
+                    return
+            self.state.set_cut_style(
+                contour_id,
+                CutStyleOverride(
+                    style=CutStyle.PERFORATE,
+                    perforate=PerforateSettings(
+                        cut_size=settings.cut_size,
+                        cut_count=settings.cut_count,
+                        placement=settings.placement,
+                    ),
+                ),
+            )
+        else:
+            self.state.set_cut_style(contour_id, None)
+        self._refresh_view_and_status()
+
+    def _on_perforate_settings_changed(self, *_args) -> None:
+        if self._updating or self.state.model is None:
+            return
+        contour_id = self.state.selected_contour_id
+        if contour_id is None:
+            return
+        if self.cmb_cut_style.currentData() != CutStyle.PERFORATE.value:
+            return
+        placement_data = self.cmb_perforate_placement.currentData()
+        try:
+            placement = PerforatePlacement(str(placement_data))
+        except ValueError:
+            placement = PerforatePlacement.CENTER
+        self.state.set_perforate_settings(
+            contour_id,
+            PerforateSettings(
+                cut_size=self.spin_perforate_cut_size.value(),
+                cut_count=self.spin_perforate_count.value(),
+                placement=placement,
+            ),
+        )
+        self._refresh_view_and_status()
 
     def _refresh_placement(self) -> None:
         placement = self.state.placement

@@ -1,6 +1,7 @@
 """Unit tests for perforation layout calculations and cut style data."""
 import re
 
+import ezdxf
 import pytest
 
 from monokrom.plasma.dxf.gcode import emit_gcode
@@ -26,9 +27,10 @@ from monokrom.plasma.dxf.perforate import (
     segments_length,
 )
 from monokrom.plasma.dxf.pipeline import build_toolpath
-from monokrom.plasma.dxf.project import SidecarData
+from monokrom.plasma.dxf.project import SidecarData, load_sidecar
 from monokrom.plasma.dxf.serialize import override_from_dict, override_to_dict
 from monokrom.plasma.dxf.settings import default_generation_settings
+from monokrom.plasma.dxf.workspace import DxfWorkspaceState
 
 
 def test_default_cut_count_matches_gap_closest_to_cut_size():
@@ -252,6 +254,118 @@ def test_pipeline_perforation_falls_back_for_closed_contour():
     assert toolpath.cuts[0].cut_style is CutStyle.NORMAL
     assert toolpath.cuts[0].cut_runs is None
     assert any(w.code == "perforation_closed" for w in toolpath.warnings)
+
+
+def _write_open_dxf(tmp_path, name="slit.dxf", length=100.0):
+    doc = ezdxf.new("R2010")
+    doc.header["$INSUNITS"] = 4
+    doc.modelspace().add_line(
+        (0, 0), (length, 0), dxfattribs={"layer": "CUT"}
+    )
+    path = tmp_path / name
+    doc.saveas(path)
+    return path
+
+
+def test_state_default_perforate_and_count_sync(tmp_path):
+    path = _write_open_dxf(tmp_path)
+    presets = tmp_path / "presets.json"
+    state = DxfWorkspaceState(presets_path=presets)
+    state.load_file(
+        str(path),
+        metric=True,
+        process=ProcessSnapshot(metric=True, kerf=2.0),
+    )
+    contour_id = state.model.contours[0].id
+    defaults = state.default_perforate_settings(contour_id)
+    assert defaults is not None
+    assert defaults.cut_size == pytest.approx(20.0)
+    assert defaults.placement is PerforatePlacement.CENTER
+    assert defaults.cut_count == 3
+
+    state.set_cut_style(
+        contour_id,
+        CutStyleOverride(
+            style=CutStyle.PERFORATE,
+            perforate=PerforateSettings(
+                cut_size=20.0,
+                cut_count=4,
+                placement=PerforatePlacement.CENTER,
+            ),
+        ),
+    )
+    override = state.current_override(contour_id)
+    # Even count adjusted silently to the best odd count (3), field updated.
+    assert override.cut_style.perforate.cut_count == 3
+    assert not [
+        w for w in state.toolpath.warnings if w.code == "perforation"
+    ]
+    layout = state.perforation_layouts[contour_id]
+    assert layout.count == 3
+    assert layout.gap == pytest.approx(10.0)
+    assert "".join(state.generate_lines()).count("M3 $0 S1") == 3
+
+    # Overflowing count clamps and warns, and the override count is updated.
+    state.set_perforate_settings(
+        contour_id,
+        PerforateSettings(
+            cut_size=20.0,
+            cut_count=10,
+            placement=PerforatePlacement.CENTER,
+        ),
+    )
+    assert state.current_override(contour_id).cut_style.perforate.cut_count == 3
+    assert any(w.code == "perforation" for w in state.toolpath.warnings)
+
+    data, warnings, error = load_sidecar(str(path))
+    assert error is None
+    assert data.contours[contour_id].cut_style.perforate.cut_count == 3
+
+
+def test_state_perforate_too_short_disables_cut_with_warning(tmp_path):
+    path = _write_open_dxf(tmp_path, length=10.0)
+    state = DxfWorkspaceState(presets_path=tmp_path / "presets.json")
+    state.load_file(
+        str(path),
+        metric=True,
+        process=ProcessSnapshot(metric=True, kerf=2.0),
+    )
+    contour_id = state.model.contours[0].id
+    state.set_perforate_settings(
+        contour_id,
+        PerforateSettings(
+            cut_size=20.0,
+            cut_count=1,
+            placement=PerforatePlacement.CENTER,
+        ),
+    )
+    assert state.current_override(contour_id).cut_style.perforate.cut_count == 0
+    assert state.toolpath.cuts == []
+    assert any(w.code == "perforation" for w in state.toolpath.warnings)
+    assert "M3 $0 S1" not in "".join(state.generate_lines())
+
+
+def test_state_closed_contour_has_no_perforate_default(tmp_path):
+    path = tmp_path / "closed.dxf"
+    doc = ezdxf.new("R2010")
+    doc.header["$INSUNITS"] = 4
+    msp = doc.modelspace()
+    for a, b in (
+        ((0, 0), (50, 0)),
+        ((50, 0), (50, 50)),
+        ((50, 50), (0, 50)),
+        ((0, 50), (0, 0)),
+    ):
+        msp.add_line(a, b, dxfattribs={"layer": "CUT"})
+    doc.saveas(path)
+    state = DxfWorkspaceState(presets_path=tmp_path / "presets.json")
+    state.load_file(
+        str(path),
+        metric=True,
+        process=ProcessSnapshot(metric=True, kerf=2.0),
+    )
+    contour_id = state.model.contours[0].id
+    assert state.default_perforate_settings(contour_id) is None
 
 
 def test_sidecar_roundtrip_with_cut_style(tmp_path):

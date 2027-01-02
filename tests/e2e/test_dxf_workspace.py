@@ -11,7 +11,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
 from monokrom.plasma.dxf.geometry import Point, point_tangent_at_fraction
-from monokrom.plasma.dxf.model import Placement, PlacementMode
+from monokrom.plasma.dxf.model import CutStyle, Placement, PlacementMode
 from monokrom.plasma.dxf.project import load_sidecar
 from .filter_helpers import editor_text, reset_wcs
 from .helpers import hal_wait, process_events, wait_ui
@@ -197,6 +197,85 @@ def test_toolpath_view_draws_kerf_band_and_direction_arrows(
     open_cut = next(c for c in cuts if c.role.value == "open")
     arrows = view._arrow_items[open_cut.contour_id]
     assert arrows[0].rotation() == pytest.approx(-45.0, abs=1.0)
+
+
+def test_dxf_selected_contour_cut_style_perforate(vcp, machine_on, tmp_path):
+    path = _write_dxf(tmp_path / "cutstyle.dxf")
+    workspace = vcp.dxf_workspace
+    vcp.mainTabWidget.setCurrentWidget(vcp.tab_dxf)
+    process_events(0.05)
+    workspace._load_dxf(str(path))
+    process_events(0.1)
+
+    tabs = workspace.selected_contour_tabs
+    assert [tabs.tabText(i) for i in range(tabs.count())] == [
+        "Lead In",
+        "Lead Out",
+        "Cut Style",
+    ]
+    open_cut = next(
+        c for c in workspace.state.toolpath.cuts if c.role.value == "open"
+    )
+    _click_contour(workspace, open_cut.contour_id)
+    process_events(0.1)
+    assert workspace.state.selected_contour_id == open_cut.contour_id
+
+    combo = workspace.cmb_cut_style
+    assert [combo.itemText(i) for i in range(combo.count())] == [
+        "Normal Cut",
+        "Perforate",
+        "Tabs",
+    ]
+    assert not combo.model().item(2).isEnabled()
+
+    combo.setCurrentIndex(combo.findData(CutStyle.PERFORATE.value))
+    process_events(0.1)
+    override = workspace.state.current_override(open_cut.contour_id)
+    assert override.cut_style.style is CutStyle.PERFORATE
+    assert workspace.cut_style_stack.currentIndex() == 1
+    assert workspace.spin_perforate_cut_size.value() == pytest.approx(20.0)
+    assert workspace.spin_perforate_count.value() == 1
+    assert workspace.lbl_perforate_gap.text().startswith("4.14")
+    assert not tabs.isTabEnabled(0)
+    assert not tabs.isTabEnabled(1)
+
+    workspace.spin_perforate_cut_size.setValue(5.0)
+    process_events(0.05)
+    workspace.spin_perforate_count.setValue(3)
+    process_events(0.1)
+    override = workspace.state.current_override(open_cut.contour_id)
+    assert override.cut_style.perforate.cut_size == pytest.approx(5.0)
+    assert override.cut_style.perforate.cut_count == 3
+    assert workspace.lbl_perforate_gap.text().startswith("3.3")
+    text = "".join(workspace.state.generate_lines())
+    # 2 normal cuts (outer + hole) plus 3 perforation cut sections.
+    assert text.count("M3 $0 S1") == 5
+
+    # Too many cuts clamp and update the field with a warning.
+    workspace.spin_perforate_count.setValue(99)
+    process_events(0.1)
+    assert workspace.spin_perforate_count.value() == 5
+    assert workspace.state.current_override(
+        open_cut.contour_id
+    ).cut_style.perforate.cut_count == 5
+    warnings = [
+        workspace.warning_list.item(i).text()
+        for i in range(workspace.warning_list.count())
+    ]
+    assert any("Perforation" in message for message in warnings)
+
+    combo.setCurrentIndex(combo.findData(CutStyle.NORMAL.value))
+    process_events(0.1)
+    assert workspace.cut_style_stack.currentIndex() == 0
+    assert tabs.isTabEnabled(0)
+    assert tabs.isTabEnabled(1)
+
+    outer = next(
+        c for c in workspace.state.toolpath.cuts if c.role.value == "outer"
+    )
+    _click_contour(workspace, outer.contour_id)
+    process_events(0.1)
+    assert not combo.model().item(1).isEnabled()
 
 
 def test_dxf_layer_no_kerf_checkbox(vcp, machine_on, tmp_path):

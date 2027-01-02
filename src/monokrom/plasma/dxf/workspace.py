@@ -10,18 +10,27 @@ from .importer import import_dxf
 from .model import (
     Contour,
     ContourOverride,
+    CutStyle,
+    CutStyleOverride,
     DxfModel,
     DxfWarning,
     ImportResult,
     LeadOverride,
     LeadSettings,
     Operation,
+    PerforatePlacement,
+    PerforateSettings,
     Placement,
     ProcessSnapshot,
     Role,
     Toolpath,
 )
 from .pipeline import build_toolpath
+from .perforate import (
+    calculate_layout,
+    default_cut_count,
+    segments_length,
+)
 from .placement import (
     cut_bbox,
     origin_marker_point,
@@ -60,6 +69,7 @@ class DxfWorkspaceState:
         self.placement_bbox = None
         self.placement_offset = (0.0, 0.0)
         self.origin_marker = None
+        self.perforation_layouts = {}
         self.sidecar_data = SidecarData()
         self.toolpath = Toolpath()
         self.warnings: list[DxfWarning] = []
@@ -305,6 +315,7 @@ class DxfWorkspaceState:
             self.placement_bbox = None
             self.placement_offset = (0.0, 0.0)
             self.origin_marker = None
+            self.perforation_layouts = {}
             return self.toolpath
         for layer in self.model.layers:
             layer.operation = self.layer_ops.get(layer.name, layer.operation)
@@ -319,6 +330,27 @@ class DxfWorkspaceState:
             self.settings,
             overrides=self.overrides,
         )
+        self.perforation_layouts = {}
+        for contour_id, override in self.overrides.items():
+            cut_style = override.cut_style
+            contour = self.contour(contour_id)
+            if (
+                cut_style is None
+                or cut_style.style is not CutStyle.PERFORATE
+                or contour is None
+                or contour.closed
+            ):
+                continue
+            settings = cut_style.perforate
+            layout = calculate_layout(
+                segments_length(contour.segments),
+                settings.cut_size,
+                settings.cut_count,
+                settings.placement,
+            )
+            self.perforation_layouts[contour_id] = layout
+            if settings.cut_count != layout.count:
+                settings.cut_count = layout.count
         self.placement_bbox = cut_bbox(self.model, self.overrides)
         self.placement_offset = placement_translation(
             self.placement, self.placement_bbox
@@ -351,6 +383,60 @@ class DxfWorkspaceState:
         if regenerate and self.model is not None:
             self.regenerate()
         return changed
+
+    def default_perforate_settings(
+        self, contour_id: str
+    ) -> Optional[PerforateSettings]:
+        contour = self.contour(contour_id)
+        if contour is None or contour.closed:
+            return None
+        unit = machine_unit_mm(self.metric)
+        cut_size = 20.0 / unit
+        placement = PerforatePlacement.CENTER
+        count = default_cut_count(
+            segments_length(contour.segments), cut_size, placement
+        )
+        return PerforateSettings(
+            cut_size=cut_size, cut_count=count, placement=placement
+        )
+
+    def perforation_preview(
+        self,
+        contour_id: str,
+        cut_size: float,
+        cut_count: int,
+        placement: PerforatePlacement,
+    ):
+        contour = self.contour(contour_id)
+        if contour is None or contour.closed:
+            return None
+        return calculate_layout(
+            segments_length(contour.segments),
+            cut_size,
+            cut_count,
+            placement,
+        )
+
+    def set_cut_style(
+        self, contour_id: str, cut_style: Optional[CutStyleOverride]
+    ) -> None:
+        def mutate(override: ContourOverride) -> None:
+            override.cut_style = copy.deepcopy(cut_style)
+
+        self._mutate_override(contour_id, mutate)
+
+    def set_perforate_settings(
+        self, contour_id: str, settings: PerforateSettings
+    ) -> None:
+        def mutate(override: ContourOverride) -> None:
+            if override.cut_style is None:
+                override.cut_style = CutStyleOverride(
+                    style=CutStyle.PERFORATE
+                )
+            override.cut_style.style = CutStyle.PERFORATE
+            override.cut_style.perforate = copy.deepcopy(settings)
+
+        self._mutate_override(contour_id, mutate)
 
     def set_placement(self, placement: Placement) -> None:
         if self.model is None:

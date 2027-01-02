@@ -577,206 +577,395 @@ G-Code</string>
                 </layout>
                </item>
                <item>
-                <layout class="QFormLayout" name="override_in_form">
-                 <item row="0" column="0" colspan="2">
-                  <widget class="QLabel" name="label_override_in">
-                   <property name="text">
-                    <string>Lead-in override</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="1" column="0">
-                  <widget class="QLabel" name="label_override_in_enabled">
-                   <property name="text">
+                <widget class="MkTabWidget" name="selected_contour_tabs">
+                 <property name="currentIndex">
+                  <number>0</number>
+                 </property>
+                 <widget class="QWidget" name="tab_lead_in">
+                  <attribute name="title">
+                   <string>Lead In</string>
+                  </attribute>
+                  <layout class="QVBoxLayout" name="lead_in_layout">
+                   <item>
+                    <layout class="QFormLayout" name="override_in_form">
+                    <item row="0" column="0">
+                    <widget class="QLabel" name="label_override_in_enabled">
+                    <property name="text">
                     <string>Enabled</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="1" column="1">
-                  <widget class="QComboBox" name="cmb_override_in_enabled"/>
-                 </item>
-                 <item row="2" column="0">
-                  <widget class="QLabel" name="label_override_in_type">
-                   <property name="text">
+                    </property>
+                    </widget>
+                    </item>
+                    <item row="0" column="1">
+                    <widget class="QComboBox" name="cmb_override_in_enabled"/>
+                    </item>
+                    <item row="1" column="0">
+                    <widget class="QLabel" name="label_override_in_type">
+                    <property name="text">
                     <string>Type</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="2" column="1">
-                  <widget class="QComboBox" name="cmb_override_in_type"/>
-                 </item>
-                 <item row="3" column="0">
-                  <widget class="QCheckBox" name="chk_override_in_use_length">
-                   <property name="text">
+                    </property>
+                    </widget>
+                    </item>
+                    <item row="1" column="1">
+                    <widget class="QComboBox" name="cmb_override_in_type"/>
+                    </item>
+                    <item row="2" column="0">
+                    <widget class="QCheckBox" name="chk_override_in_use_length">
+                    <property name="text">
                     <string>Override length</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="3" column="1">
-                  <widget class="QDoubleSpinBox" name="spin_override_in_length">
-                   <property name="decimals">
+                    </property>
+                    </widget>
+                    </item>
+                    <item row="2" column="1">
+                    <widget class="QDoubleSpinBox" name="spin_override_in_length">
+                    <property name="decimals">
                     <number>3</number>
-                   </property>
-                   <property name="maximum">
+                    </property>
+                    <property name="maximum">
                     <double>10000.000000000000000</double>
-                   </property>
-                   <property name="singleStep">
+                    </property>
+                    <property name="singleStep">
                     <double>0.500000000000000</double>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="4" column="0">
-                  <widget class="QCheckBox" name="chk_override_in_use_radius">
-                   <property name="text">
+                    </property>
+                    </widget>
+                    </item>
+                    <item row="3" column="0">
+                    <widget class="QCheckBox" name="chk_override_in_use_radius">
+                    <property name="text">
                     <string>Override radius</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="4" column="1">
-                  <widget class="QDoubleSpinBox" name="spin_override_in_radius">
-                   <property name="decimals">
+                    </property>
+                    </widget>
+                    </item>
+                    <item row="3" column="1">
+                    <widget class="QDoubleSpinBox" name="spin_override_in_radius">
+                    <property name="decimals">
                     <number>3</number>
-                   </property>
-                   <property name="maximum">
+                    </property>
+                    <property name="maximum">
                     <double>10000.000000000000000</double>
-                   </property>
-                   <property name="singleStep">
+                    </property>
+                    <property name="singleStep">
                     <double>0.500000000000000</double>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="5" column="0">
-                  <widget class="QCheckBox" name="chk_override_in_use_angle">
-                   <property name="text">
+                    </property>
+                    </widget>
+                    </item>
+                    <item row="4" column="0">
+                    <widget class="QCheckBox" name="chk_override_in_use_angle">
+                    <property name="text">
                     <string>Override angle</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="5" column="1">
-                  <widget class="QDoubleSpinBox" name="spin_override_in_angle">
-                   <property name="decimals">
+                    </property>
+                    </widget>
+                    </item>
+                    <item row="4" column="1">
+                    <widget class="QDoubleSpinBox" name="spin_override_in_angle">
+                    <property name="decimals">
                     <number>3</number>
-                   </property>
-                   <property name="maximum">
+                    </property>
+                    <property name="maximum">
                     <double>180.000000000000000</double>
-                   </property>
-                   <property name="singleStep">
+                    </property>
+                    <property name="singleStep">
                     <double>0.500000000000000</double>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="6" column="0">
-                  <widget class="QCheckBox" name="chk_override_in_use_sweep">
-                   <property name="text">
+                    </property>
+                    </widget>
+                    </item>
+                    <item row="5" column="0">
+                    <widget class="QCheckBox" name="chk_override_in_use_sweep">
+                    <property name="text">
                     <string>Override sweep</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="6" column="1">
-                  <widget class="QDoubleSpinBox" name="spin_override_in_sweep">
-                   <property name="decimals">
+                    </property>
+                    </widget>
+                    </item>
+                    <item row="5" column="1">
+                    <widget class="QDoubleSpinBox" name="spin_override_in_sweep">
+                    <property name="decimals">
                     <number>3</number>
-                   </property>
-                   <property name="maximum">
+                    </property>
+                    <property name="maximum">
                     <double>360.000000000000000</double>
-                   </property>
-                   <property name="singleStep">
+                    </property>
+                    <property name="singleStep">
                     <double>0.500000000000000</double>
-                   </property>
-                  </widget>
-                 </item>
-                </layout>
-               </item>
-               <item>
-                <layout class="QFormLayout" name="override_out_form">
-                 <item row="0" column="0" colspan="2">
-                  <widget class="QLabel" name="label_override_out">
-                   <property name="text">
-                    <string>Lead-out override</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="1" column="0">
-                  <widget class="QLabel" name="label_override_out_enabled">
-                   <property name="text">
+                    </property>
+                    </widget>
+                    </item>
+                    </layout>
+                   </item>
+                   <item>
+                    <spacer name="lead_in_spacer">
+                     <property name="orientation">
+                      <enum>Qt::Orientation::Vertical</enum>
+                     </property>
+                     <property name="sizeHint" stdset="0">
+                      <size>
+                       <width>20</width>
+                       <height>40</height>
+                      </size>
+                     </property>
+                    </spacer>
+                   </item>
+                  </layout>
+                 </widget>
+                 <widget class="QWidget" name="tab_lead_out">
+                  <attribute name="title">
+                   <string>Lead Out</string>
+                  </attribute>
+                  <layout class="QVBoxLayout" name="lead_out_layout">
+                   <item>
+                    <layout class="QFormLayout" name="override_out_form">
+                    <item row="0" column="0">
+                    <widget class="QLabel" name="label_override_out_enabled">
+                    <property name="text">
                     <string>Enabled</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="1" column="1">
-                  <widget class="QComboBox" name="cmb_override_out_enabled"/>
-                 </item>
-                 <item row="2" column="0">
-                  <widget class="QLabel" name="label_override_out_type">
-                   <property name="text">
+                    </property>
+                    </widget>
+                    </item>
+                    <item row="0" column="1">
+                    <widget class="QComboBox" name="cmb_override_out_enabled"/>
+                    </item>
+                    <item row="1" column="0">
+                    <widget class="QLabel" name="label_override_out_type">
+                    <property name="text">
                     <string>Type</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="2" column="1">
-                  <widget class="QComboBox" name="cmb_override_out_type"/>
-                 </item>
-                 <item row="3" column="0">
-                  <widget class="QCheckBox" name="chk_override_out_use_length">
-                   <property name="text">
+                    </property>
+                    </widget>
+                    </item>
+                    <item row="1" column="1">
+                    <widget class="QComboBox" name="cmb_override_out_type"/>
+                    </item>
+                    <item row="2" column="0">
+                    <widget class="QCheckBox" name="chk_override_out_use_length">
+                    <property name="text">
                     <string>Override length</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="3" column="1">
-                  <widget class="QDoubleSpinBox" name="spin_override_out_length">
-                   <property name="decimals">
+                    </property>
+                    </widget>
+                    </item>
+                    <item row="2" column="1">
+                    <widget class="QDoubleSpinBox" name="spin_override_out_length">
+                    <property name="decimals">
                     <number>3</number>
-                   </property>
-                   <property name="maximum">
+                    </property>
+                    <property name="maximum">
                     <double>10000.000000000000000</double>
-                   </property>
-                   <property name="singleStep">
+                    </property>
+                    <property name="singleStep">
                     <double>0.500000000000000</double>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="4" column="0">
-                  <widget class="QCheckBox" name="chk_override_out_use_radius">
-                   <property name="text">
+                    </property>
+                    </widget>
+                    </item>
+                    <item row="3" column="0">
+                    <widget class="QCheckBox" name="chk_override_out_use_radius">
+                    <property name="text">
                     <string>Override radius</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="4" column="1">
-                  <widget class="QDoubleSpinBox" name="spin_override_out_radius">
-                   <property name="decimals">
+                    </property>
+                    </widget>
+                    </item>
+                    <item row="3" column="1">
+                    <widget class="QDoubleSpinBox" name="spin_override_out_radius">
+                    <property name="decimals">
                     <number>3</number>
-                   </property>
-                   <property name="maximum">
+                    </property>
+                    <property name="maximum">
                     <double>10000.000000000000000</double>
-                   </property>
-                   <property name="singleStep">
+                    </property>
+                    <property name="singleStep">
                     <double>0.500000000000000</double>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="5" column="0">
-                  <widget class="QCheckBox" name="chk_override_out_use_sweep">
-                   <property name="text">
+                    </property>
+                    </widget>
+                    </item>
+                    <item row="4" column="0">
+                    <widget class="QCheckBox" name="chk_override_out_use_sweep">
+                    <property name="text">
                     <string>Override sweep</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="5" column="1">
-                  <widget class="QDoubleSpinBox" name="spin_override_out_sweep">
-                   <property name="decimals">
+                    </property>
+                    </widget>
+                    </item>
+                    <item row="4" column="1">
+                    <widget class="QDoubleSpinBox" name="spin_override_out_sweep">
+                    <property name="decimals">
                     <number>3</number>
-                   </property>
-                   <property name="maximum">
+                    </property>
+                    <property name="maximum">
                     <double>360.000000000000000</double>
-                   </property>
-                   <property name="singleStep">
+                    </property>
+                    <property name="singleStep">
                     <double>0.500000000000000</double>
-                   </property>
-                  </widget>
-                 </item>
-                </layout>
+                    </property>
+                    </widget>
+                    </item>
+                    </layout>
+                   </item>
+                   <item>
+                    <spacer name="lead_out_spacer">
+                     <property name="orientation">
+                      <enum>Qt::Orientation::Vertical</enum>
+                     </property>
+                     <property name="sizeHint" stdset="0">
+                      <size>
+                       <width>20</width>
+                       <height>40</height>
+                      </size>
+                     </property>
+                    </spacer>
+                   </item>
+                  </layout>
+                 </widget>
+                 <widget class="QWidget" name="tab_cut_style">
+                  <attribute name="title">
+                   <string>Cut Style</string>
+                  </attribute>
+                  <layout class="QVBoxLayout" name="cut_style_layout">
+                   <item>
+                    <layout class="QFormLayout" name="cut_style_form">
+                     <item row="0" column="0">
+                      <widget class="QLabel" name="lbl_cut_style">
+                       <property name="text">
+                        <string>Cut Style</string>
+                       </property>
+                      </widget>
+                     </item>
+                     <item row="0" column="1">
+                      <widget class="QComboBox" name="cmb_cut_style"/>
+                     </item>
+                    </layout>
+                   </item>
+                   <item>
+                    <widget class="QStackedWidget" name="cut_style_stack">
+                     <property name="currentIndex">
+                      <number>0</number>
+                     </property>
+                     <widget class="QWidget" name="page_cut_normal">
+                      <layout class="QVBoxLayout" name="normal_cut_layout">
+                       <item>
+                        <widget class="QLabel" name="lbl_normal_cut">
+                         <property name="text">
+                          <string>Normal contoured cut.</string>
+                         </property>
+                         <property name="wordWrap">
+                          <bool>true</bool>
+                         </property>
+                        </widget>
+                       </item>
+                      </layout>
+                     </widget>
+                     <widget class="QWidget" name="page_cut_perforate">
+                      <layout class="QVBoxLayout" name="perforate_layout">
+                       <item>
+                        <widget class="QGroupBox" name="perforate_group">
+                         <property name="title">
+                          <string>Perforate</string>
+                         </property>
+                         <layout class="QFormLayout" name="perforate_form">
+                          <item row="0" column="0">
+                           <widget class="QLabel" name="lbl_perforate_cut_size">
+                            <property name="text">
+                             <string>Cut Size</string>
+                            </property>
+                           </widget>
+                          </item>
+                          <item row="0" column="1">
+                           <widget class="QDoubleSpinBox" name="spin_perforate_cut_size">
+                            <property name="decimals">
+                             <number>3</number>
+                            </property>
+                            <property name="minimum">
+                             <double>0.000000000000000</double>
+                            </property>
+                            <property name="maximum">
+                             <double>100000.000000000000000</double>
+                            </property>
+                            <property name="singleStep">
+                             <double>0.500000000000000</double>
+                            </property>
+                           </widget>
+                          </item>
+                          <item row="1" column="0">
+                           <widget class="QLabel" name="lbl_perforate_count">
+                            <property name="text">
+                             <string>Cut Count</string>
+                            </property>
+                           </widget>
+                          </item>
+                          <item row="1" column="1">
+                           <widget class="QSpinBox" name="spin_perforate_count">
+                            <property name="minimum">
+                             <number>0</number>
+                            </property>
+                            <property name="maximum">
+                             <number>10000</number>
+                            </property>
+                           </widget>
+                          </item>
+                          <item row="2" column="0">
+                           <widget class="QLabel" name="lbl_perforate_gap_title">
+                            <property name="text">
+                             <string>Cut Gap</string>
+                            </property>
+                           </widget>
+                          </item>
+                          <item row="2" column="1">
+                           <widget class="QLabel" name="lbl_perforate_gap">
+                            <property name="text">
+                             <string>-</string>
+                            </property>
+                           </widget>
+                          </item>
+                          <item row="3" column="0">
+                           <widget class="QLabel" name="lbl_perforate_placement">
+                            <property name="text">
+                             <string>Placement</string>
+                            </property>
+                           </widget>
+                          </item>
+                          <item row="3" column="1">
+                           <widget class="QComboBox" name="cmb_perforate_placement"/>
+                          </item>
+                         </layout>
+                        </widget>
+                       </item>
+                       <item>
+                        <widget class="QLabel" name="lbl_perforate_note">
+                         <property name="text">
+                          <string>Perforation applies to open contours only. Lead-in/lead-out are not used.</string>
+                         </property>
+                         <property name="wordWrap">
+                          <bool>true</bool>
+                         </property>
+                        </widget>
+                       </item>
+                       <item>
+                        <spacer name="perforate_spacer">
+                         <property name="orientation">
+                          <enum>Qt::Orientation::Vertical</enum>
+                         </property>
+                         <property name="sizeHint" stdset="0">
+                          <size>
+                           <width>20</width>
+                           <height>40</height>
+                          </size>
+                         </property>
+                        </spacer>
+                       </item>
+                      </layout>
+                     </widget>
+                     <widget class="QWidget" name="page_cut_tabs">
+                      <layout class="QVBoxLayout" name="tabs_cut_layout">
+                       <item>
+                        <widget class="QLabel" name="lbl_tabs_cut">
+                         <property name="text">
+                          <string>Tabs cut style is not implemented yet.</string>
+                         </property>
+                         <property name="wordWrap">
+                          <bool>true</bool>
+                         </property>
+                        </widget>
+                       </item>
+                      </layout>
+                     </widget>
+                    </widget>
+                   </item>
+                  </layout>
+                 </widget>
+                </widget>
                </item>
               </layout>
              </widget>
