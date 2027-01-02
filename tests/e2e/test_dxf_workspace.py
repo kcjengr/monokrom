@@ -42,6 +42,30 @@ def _write_dxf(path):
     return path
 
 
+def _write_nested_dxf(path):
+    doc = ezdxf.new("R2010")
+    doc.header["$INSUNITS"] = 4
+    doc.layers.add("OUTER", color=1)
+    doc.layers.add("HOLES", color=3)
+    msp = doc.modelspace()
+    for a, b in (
+        ((0, 0), (100, 0)),
+        ((100, 0), (100, 100)),
+        ((100, 100), (0, 100)),
+        ((0, 100), (0, 0)),
+    ):
+        msp.add_line(a, b, dxfattribs={"layer": "OUTER"})
+    for a, b in (
+        ((20, 20), (80, 20)),
+        ((80, 20), (80, 80)),
+        ((80, 80), (20, 80)),
+        ((20, 80), (20, 20)),
+    ):
+        msp.add_line(a, b, dxfattribs={"layer": "HOLES"})
+    doc.saveas(path)
+    return path
+
+
 def _layer_row(workspace, layer_name):
     table = workspace.layer_table
     for row in range(table.rowCount()):
@@ -700,6 +724,97 @@ def test_dxf_selected_contour_clear_overrides_inherit(
     assert slit_cut.contour_id not in sidecar.contours
     workspace.state.set_layer_defaults("SLIT", LayerDefaults())
     workspace._refresh_all(fit=False)
+
+
+def test_dxf_layer_order_ui_reorder_and_nesting_warning(
+    vcp, machine_on, tmp_path
+):
+    path = _write_nested_dxf(tmp_path / "nestedorder.dxf")
+    workspace = vcp.dxf_workspace
+    vcp.mainTabWidget.setCurrentWidget(vcp.tab_dxf)
+    process_events(0.05)
+    workspace._load_dxf(str(path))
+    process_events(0.1)
+
+    # Use the Layers table buttons to move OUTER above HOLES.
+    while _layer_row(workspace, "OUTER") > 0:
+        workspace.layer_table.selectRow(_layer_row(workspace, "OUTER"))
+        process_events(0.05)
+        assert workspace.btn_layer_up.isEnabled()
+        workspace.btn_layer_up.click()
+        process_events(0.05)
+    outer_row = _layer_row(workspace, "OUTER")
+    holes_row = _layer_row(workspace, "HOLES")
+    assert outer_row < holes_row
+    assert workspace._selected_layer_name == "OUTER"
+    assert not workspace.btn_layer_up.isEnabled()
+
+    # The cross-layer nesting warning is shown prominently and in Warnings.
+    process_events(0.05)
+    assert not workspace.lbl_cut_order_warning.isHidden()
+    banner = workspace.lbl_cut_order_warning.text()
+    assert "CUT ORDER CONFLICT WARNING" in banner
+    assert "OUTER" in banner and "HOLES" in banner
+    warning_items = [
+        workspace.warning_list.item(i).text()
+        for i in range(workspace.warning_list.count())
+    ]
+    assert any(
+        "[layer_order_containment]" in item and "HOLES" in item
+        for item in warning_items
+    )
+    cuts = workspace.state.toolpath.cuts
+    assert [cut.layer for cut in cuts] == ["OUTER", "HOLES"]
+    assert "CUT ORDER CONFLICT" in workspace.status_label.text()
+
+    # The real confirmation dialog returns False when no button is clicked.
+    from unittest.mock import patch
+
+    with patch(
+        "monokrom.plasma.widgets.dxf_workspace.QMessageBox.exec",
+        return_value=0,
+    ):
+        assert workspace._confirm_cut_order_conflicts() is False
+
+    # Generate/Export are blocked when the user cancels the warning dialog.
+    original_confirm = workspace._confirm_cut_order_conflicts
+    try:
+        workspace._confirm_cut_order_conflicts = lambda: False
+        before = vcp.latest_real_file
+        workspace._generate()
+        process_events(0.1)
+        assert vcp.latest_real_file == before
+        export_path = Path(workspace.state.model.source_path).with_suffix(".ngc")
+        if export_path.exists():
+            export_path.unlink()
+        workspace._export()
+        process_events(0.1)
+        assert not export_path.exists()
+    finally:
+        workspace._confirm_cut_order_conflicts = original_confirm
+
+    # Moving HOLES above OUTER clears the warning and changes cut order.
+    while _layer_row(workspace, "HOLES") > _layer_row(workspace, "OUTER"):
+        workspace.layer_table.selectRow(_layer_row(workspace, "HOLES"))
+        process_events(0.05)
+        workspace.btn_layer_up.click()
+        process_events(0.05)
+    assert workspace._selected_layer_name == "HOLES"
+    assert not workspace.btn_layer_up.isEnabled()
+    assert workspace.btn_layer_down.isEnabled()
+    process_events(0.1)
+    assert workspace.lbl_cut_order_warning.isHidden()
+    warning_items = [
+        workspace.warning_list.item(i).text()
+        for i in range(workspace.warning_list.count())
+    ]
+    assert not any("[layer_order_containment]" in item for item in warning_items)
+    cuts = workspace.state.toolpath.cuts
+    assert cuts[0].layer == "HOLES"
+    assert cuts[-1].layer == "OUTER"
+    sidecar, _, error = load_sidecar(str(path))
+    assert error is None
+    assert sidecar.layer_order.index("HOLES") < sidecar.layer_order.index("OUTER")
 
 
 def test_dxf_layer_no_kerf_checkbox(vcp, machine_on, tmp_path):

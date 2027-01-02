@@ -233,6 +233,22 @@ Select</string>
     </widget>
    </item>
    <item>
+    <widget class="QLabel" name="lbl_cut_order_warning">
+     <property name="visible">
+      <bool>false</bool>
+     </property>
+     <property name="styleSheet">
+      <string notr="true">QLabel { background-color: #9b111e; color: white; font-weight: bold; padding: 10px; border: 2px solid #ff5555; border-radius: 4px; }</string>
+     </property>
+     <property name="text">
+      <string/>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
     <widget class="QSplitter" name="splitter">
      <property name="sizePolicy">
       <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
@@ -303,6 +319,50 @@ Select</string>
                <string/>
               </property>
               <layout class="QVBoxLayout" name="layers_layout">
+               <item>
+                <layout class="QHBoxLayout" name="layer_order_layout">
+                 <item>
+                  <widget class="QLabel" name="lbl_layer_order_hint">
+                   <property name="text">
+                    <string>Cut order: top row first</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <spacer name="layer_order_spacer">
+                   <property name="orientation">
+                    <enum>Qt::Orientation::Horizontal</enum>
+                   </property>
+                   <property name="sizeHint" stdset="0">
+                    <size>
+                     <width>40</width>
+                     <height>20</height>
+                    </size>
+                   </property>
+                  </spacer>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="btn_layer_up">
+                   <property name="toolTip">
+                    <string>Move the selected layer earlier in cut order</string>
+                   </property>
+                   <property name="text">
+                    <string>Move Up</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="btn_layer_down">
+                   <property name="toolTip">
+                    <string>Move the selected layer later in cut order</string>
+                   </property>
+                   <property name="text">
+                    <string>Move Down</string>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </item>
                <item>
                 <widget class="QTableWidget" name="layer_table">
                  <property name="minimumSize">

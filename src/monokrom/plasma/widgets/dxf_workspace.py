@@ -332,6 +332,10 @@ class DxfWorkspace(QWidget):
         self.btn_reverse.clicked.connect(self._reverse_contour)
         self.btn_flip.clicked.connect(self._flip_contour)
         self.btn_reset_contour.clicked.connect(self._reset_contour)
+        self.btn_layer_up.clicked.connect(lambda: self._move_selected_layer(-1))
+        self.btn_layer_down.clicked.connect(
+            lambda: self._move_selected_layer(1)
+        )
         self.btn_reset_lead_in.clicked.connect(
             lambda: self._reset_override_section("lead_in")
         )
@@ -429,9 +433,11 @@ class DxfWorkspace(QWidget):
         self._layer_no_kerf_checks = {}
         if model is None:
             self._selected_layer_name = None
+            self._update_layer_order_buttons()
             return
-        self.layer_table.setRowCount(len(model.layers))
-        for row, layer in enumerate(model.layers):
+        layers = self.state.ordered_layers()
+        self.layer_table.setRowCount(len(layers))
+        for row, layer in enumerate(layers):
             name_item = QTableWidgetItem(layer.name)
             name_item.setToolTip(f"Colour {layer.color}")
             name_item.setForeground(Qt.GlobalColor.white)
@@ -478,6 +484,29 @@ class DxfWorkspace(QWidget):
                 self.layer_table.selectRow(selected_row)
         finally:
             self.layer_table.blockSignals(False)
+        self._update_layer_order_buttons()
+
+    def _update_layer_order_buttons(self) -> None:
+        enabled_up = False
+        enabled_down = False
+        if self.state.model is not None and self._selected_layer_name:
+            names = self.state.layer_names_in_order()
+            if self._selected_layer_name in names:
+                index = names.index(self._selected_layer_name)
+                enabled_up = index > 0
+                enabled_down = index < len(names) - 1
+        self.btn_layer_up.setEnabled(enabled_up)
+        self.btn_layer_down.setEnabled(enabled_down)
+
+    def _move_selected_layer(self, delta: int) -> None:
+        if self._updating or self.state.model is None:
+            return
+        layer_name = self._selected_layer_name
+        if not layer_name:
+            return
+        self.state.move_layer(layer_name, delta)
+        self._clear_selection_ui_state()
+        self._refresh_all(fit=False)
 
     def _on_layer_selection_changed(self) -> None:
         if self._updating:
@@ -491,6 +520,7 @@ class DxfWorkspace(QWidget):
         self._updating = True
         try:
             self._refresh_layer_defaults()
+            self._update_layer_order_buttons()
         finally:
             self._updating = False
 
@@ -1360,12 +1390,33 @@ class DxfWorkspace(QWidget):
         self.state.set_placement(Placement())
         self._refresh_view_and_status()
 
+    def _cut_order_conflicts(self) -> list[DxfWarning]:
+        return [
+            warning
+            for warning in self.state.all_warnings()
+            if warning.code == "layer_order_containment"
+        ]
+
     def _refresh_warnings(self) -> None:
         self.warning_list.clear()
+        conflicts: list[str] = []
         for warning in self.state.all_warnings():
             item = QListWidgetItem(f"[{warning.code}] {warning.message}")
             item.setData(Qt.ItemDataRole.UserRole, (warning.contour_id, warning.point))
+            if warning.code == "layer_order_containment":
+                font = item.font()
+                font.setBold(True)
+                item.setFont(font)
+                conflicts.append(warning.message)
             self.warning_list.addItem(item)
+        if conflicts:
+            self.lbl_cut_order_warning.setText(
+                "⚠ CUT ORDER CONFLICT WARNING\n" + "\n".join(conflicts)
+            )
+            self.lbl_cut_order_warning.setVisible(True)
+        else:
+            self.lbl_cut_order_warning.setText("")
+            self.lbl_cut_order_warning.setVisible(False)
 
     def _refresh_buttons(self) -> None:
         has_model = self.state.model is not None
@@ -1385,6 +1436,8 @@ class DxfWorkspace(QWidget):
         )
         if self.state.sidecar_error:
             text += " | sidecar write failed"
+        if self._cut_order_conflicts():
+            text += " | CUT ORDER CONFLICT"
         self.status_label.setText(text)
 
     @staticmethod
@@ -1628,11 +1681,33 @@ class DxfWorkspace(QWidget):
             self._clear_selection_ui_state()
             self._refresh_all(fit=False)
 
+    def _confirm_cut_order_conflicts(self) -> bool:
+        conflicts = self._cut_order_conflicts()
+        if not conflicts:
+            return True
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("Cut order conflict")
+        box.setText(
+            "Cut order conflict detected: cutting these layers in the current "
+            "order may release the part before internal cuts finish."
+        )
+        box.setInformativeText("\n\n".join(w.message for w in conflicts))
+        continue_button = box.addButton(
+            "Continue anyway", QMessageBox.ButtonRole.DestructiveRole
+        )
+        cancel_button = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel_button)
+        box.exec()
+        return box.clickedButton() is continue_button
+
     def _generate(self) -> None:
         if self.state.model is None:
             return
         process = self._current_process()
         self.state.set_process(process, regenerate=True)
+        if not self._confirm_cut_order_conflicts():
+            return
         try:
             lines = self.state.generate_lines()
         except Exception as exc:
@@ -1651,6 +1726,8 @@ class DxfWorkspace(QWidget):
             return
         process = self._current_process()
         self.state.set_process(process, regenerate=True)
+        if not self._confirm_cut_order_conflicts():
+            return
         try:
             lines = self.state.generate_lines()
         except Exception as exc:

@@ -1,9 +1,16 @@
 """Build an ordered, offset, lead-annotated toolpath from a DXF model."""
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Sequence
 
-from .geometry import reverse_segments
+from .geometry import (
+    point_in_polygon,
+    primitive_end,
+    primitive_point_at,
+    primitive_start,
+    reverse_segments,
+    segments_intersect,
+)
 from .leads import CollisionIndex, place_leads
 from .model import (
     Contour,
@@ -29,6 +36,102 @@ from .perforate import (
     segments_length,
 )
 from .topology import build_containment
+
+
+def _open_inside_polygon(
+    segments, polygon
+) -> bool:
+    """Return True when an open contour is fully enclosed by *polygon*."""
+    if not segments or not polygon:
+        return False
+    edge_count = len(polygon)
+    for segment in segments:
+        for t in (0.0, 0.5, 1.0):
+            if not point_in_polygon(polygon, primitive_point_at(segment, t)):
+                return False
+        start = primitive_start(segment)
+        end = primitive_end(segment)
+        for index in range(edge_count):
+            a = polygon[index]
+            b = polygon[(index + 1) % edge_count]
+            if segments_intersect(start, end, a, b):
+                return False
+    return True
+
+
+def _layer_order_conflict_warnings(
+    ordered_cuts: list[ToolpathCut],
+    containment,
+    contours_by_id: dict[str, Contour],
+    layer_rank: dict[str, int],
+) -> list[DxfWarning]:
+    """Warn when an enclosing cut is scheduled before a contained cut."""
+    warnings: list[DxfWarning] = []
+    cuts_by_id = {cut.contour_id: cut for cut in ordered_cuts}
+    pairs: dict[tuple[str, str], dict] = {}
+
+    def record(enclosing: ToolpathCut, enclosed: ToolpathCut) -> None:
+        enclosing_rank = layer_rank.get(
+            enclosing.layer, len(layer_rank)
+        )
+        enclosed_rank = layer_rank.get(enclosed.layer, len(layer_rank))
+        if enclosing_rank >= enclosed_rank:
+            return
+        key = (enclosing.layer, enclosed.layer)
+        entry = pairs.setdefault(
+            key, {"enclosing_id": enclosing.contour_id, "cuts": set()}
+        )
+        entry["cuts"].add(enclosed.contour_id)
+
+    # Closed descendants in the containment tree.
+    for cut in ordered_cuts:
+        if not cut.closed or (cut.depth or 0) <= 0:
+            continue
+        parent = containment.parents.get(cut.contour_id)
+        seen = {cut.contour_id}
+        while parent is not None and parent not in seen:
+            seen.add(parent)
+            enclosing = cuts_by_id.get(parent)
+            if enclosing is not None:
+                record(enclosing, cut)
+            parent = containment.parents.get(parent)
+
+    # Open contours fully enclosed by a closed contour polygon.
+    for cut in ordered_cuts:
+        if cut.closed:
+            continue
+        contour = contours_by_id.get(cut.contour_id)
+        if contour is None:
+            continue
+        for enclosing in ordered_cuts:
+            if not enclosing.closed:
+                continue
+            polygon = containment.polygons.get(enclosing.contour_id)
+            if not polygon:
+                continue
+            if _open_inside_polygon(contour.segments, polygon):
+                record(enclosing, cut)
+
+    for (outer_layer, inner_layer), entry in pairs.items():
+        count = len(entry["cuts"])
+        noun = "cut" if count == 1 else "cuts"
+        message = (
+            f"Layer order conflict: layer '{outer_layer}' is above "
+            f"'{inner_layer}', but cuts on '{outer_layer}' enclose {count} "
+            f"{noun} on '{inner_layer}'. The enclosing cut runs first and "
+            "may release the part before internal cuts complete. Move "
+            f"'{inner_layer}' above '{outer_layer}' or change the layer "
+            "assignment."
+        )
+        warnings.append(
+            DxfWarning(
+                "layer_order_containment",
+                message,
+                layer=outer_layer,
+                contour_id=entry["enclosing_id"],
+            )
+        )
+    return warnings
 
 
 def _selected_contours(
@@ -58,9 +161,15 @@ def build_toolpath(
     settings: GenerationSettings,
     overrides: Optional[dict[str, ContourOverride]] = None,
     leads_enabled: bool = True,
+    layer_order: Optional[Sequence[str]] = None,
 ) -> Toolpath:
     """Classify, offset, order, and place leads for all cut contours."""
     overrides = overrides or {}
+    layer_names = (
+        list(layer_order)
+        if layer_order is not None
+        else [layer.name for layer in model.layers]
+    )
     warnings: list[DxfWarning] = []
     contours = _selected_contours(model, overrides)
     containment, topology_warnings = build_containment(
@@ -207,7 +316,14 @@ def build_toolpath(
         scrap_left_by_id[contour.id] = scrap_left
         cuts.append(cut)
 
-    ordered = order_cuts(cuts, [layer.name for layer in model.layers])
+    ordered = order_cuts(cuts, layer_names)
+    layer_rank = {name: index for index, name in enumerate(layer_names)}
+    contours_by_id = {contour.id: contour for contour in contours}
+    warnings.extend(
+        _layer_order_conflict_warnings(
+            ordered, containment, contours_by_id, layer_rank
+        )
+    )
 
     if leads_enabled and ordered:
         collision = CollisionIndex(settings.collision_flatten_tolerance)

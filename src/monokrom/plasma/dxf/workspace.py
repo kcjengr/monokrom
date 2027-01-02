@@ -63,6 +63,7 @@ class DxfWorkspaceState:
         self.source_path: Optional[str] = None
         self.process = ProcessSnapshot(metric=True, kerf=0.0)
         self.settings = default_generation_settings(True)
+        self.layer_order: list[str] = []
         self.layer_ops: dict[str, Operation] = {}
         self.layer_no_kerf: dict[str, bool] = {}
         self.layer_defaults: dict[str, LayerDefaults] = {}
@@ -143,6 +144,7 @@ class DxfWorkspaceState:
         self.sidecar_error = None
         self.ui_warnings = []
 
+        self.layer_order = [layer.name for layer in model.layers]
         self.layer_ops = {layer.name: layer.operation for layer in model.layers}
         self.layer_no_kerf = {
             layer.name: layer.no_kerf_compensation for layer in model.layers
@@ -159,6 +161,17 @@ class DxfWorkspaceState:
             self.sidecar_warnings.append(error)
         self.sidecar_data = sidecar
         self.placement = copy.deepcopy(sidecar.placement)
+        if sidecar.layer_order:
+            known_names = [layer.name for layer in model.layers]
+            ordered = [
+                name
+                for name in sidecar.layer_order
+                if name in known_names
+            ]
+            ordered.extend(
+                name for name in known_names if name not in ordered
+            )
+            self.layer_order = ordered
 
         if sidecar.lead_settings is not None:
             self.settings.lead_settings = sidecar.lead_settings
@@ -228,6 +241,24 @@ class DxfWorkspaceState:
     def effective_layer_operation(self, layer_name: str) -> Operation:
         return self.layer_ops.get(layer_name, Operation.CUT)
 
+    def layer_names_in_order(self) -> list[str]:
+        if self.model is None:
+            return []
+        known = [layer.name for layer in self.model.layers]
+        ordered = [name for name in self.layer_order if name in known]
+        ordered.extend(name for name in known if name not in ordered)
+        return ordered
+
+    def ordered_layers(self):
+        if self.model is None:
+            return []
+        by_name = {layer.name: layer for layer in self.model.layers}
+        return [
+            by_name[name]
+            for name in self.layer_names_in_order()
+            if name in by_name
+        ]
+
     def all_warnings(self) -> list[DxfWarning]:
         result = list(self.warnings) + list(self.ui_warnings)
         if self.model is not None:
@@ -246,6 +277,7 @@ class DxfWorkspaceState:
 
     def _snapshot(self):
         return (
+            copy.deepcopy(self.layer_order),
             copy.deepcopy(self.layer_ops),
             copy.deepcopy(self.layer_no_kerf),
             copy.deepcopy(self.layer_defaults),
@@ -264,6 +296,7 @@ class DxfWorkspaceState:
 
     def _restore(self, snapshot) -> None:
         (
+            self.layer_order,
             self.layer_ops,
             self.layer_no_kerf,
             self.layer_defaults,
@@ -296,6 +329,7 @@ class DxfWorkspaceState:
             source=self.model.source_path,
             units=self.model.source_units,
             kerf_width=self.process.kerf,
+            layer_order=list(self.layer_names_in_order()),
             layer_operations={
                 name: op.value for name, op in self.layer_ops.items()
             },
@@ -362,6 +396,7 @@ class DxfWorkspaceState:
             self.process,
             self.settings,
             overrides=self.overrides,
+            layer_order=self.layer_names_in_order(),
         )
         self.perforation_layouts = {}
         layers_by_name = {layer.name: layer for layer in self.model.layers}
@@ -517,6 +552,32 @@ class DxfWorkspaceState:
         self.regenerate()
         self._persist()
         self._save_presets()
+
+    def set_layer_order(self, layer_order) -> None:
+        if self.model is None:
+            return
+        known = [layer.name for layer in self.model.layers]
+        normalized = [name for name in layer_order if name in known]
+        normalized.extend(name for name in known if name not in normalized)
+        if normalized == self.layer_names_in_order():
+            return
+        self._push_undo()
+        self.layer_order = normalized
+        self.regenerate()
+        self._persist()
+
+    def move_layer(self, layer_name: str, delta: int) -> None:
+        if self.model is None or not delta:
+            return
+        names = self.layer_names_in_order()
+        if layer_name not in names:
+            return
+        index = names.index(layer_name)
+        target = max(0, min(len(names) - 1, index + int(delta)))
+        if target == index:
+            return
+        names.insert(target, names.pop(index))
+        self.set_layer_order(names)
 
     def set_layer_no_kerf(self, layer_name: str, no_kerf: bool) -> None:
         if self.model is None:

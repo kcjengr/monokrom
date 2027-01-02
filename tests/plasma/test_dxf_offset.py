@@ -161,7 +161,7 @@ def test_offset_degenerate_zero_area_warns():
     assert warnings
 
 
-def test_order_puts_holes_before_outer_and_open_last():
+def test_order_puts_internal_deepest_open_then_external_per_layer():
     cuts = [
         ToolpathCut("outer", "CUT", [], Role.OUTER, True, depth=0, contour_index=0),
         ToolpathCut("hole2", "CUT", [], Role.HOLE, True, depth=1, contour_index=2),
@@ -175,8 +175,36 @@ def test_order_puts_holes_before_outer_and_open_last():
         "island",
         "hole1",
         "hole2",
+        "open",
         "outer",
         "other",
-        "open",
     ]
     assert [c.order_index for c in ordered] == list(range(len(ordered)))
+
+
+def test_order_layer_order_beats_containment_and_layers_group_all_categories():
+    cuts = [
+        ToolpathCut(
+            "early_outer", "FIRST", [], Role.OUTER, True, depth=0, contour_index=0
+        ),
+        ToolpathCut(
+            "early_open", "FIRST", [], Role.OPEN, False, contour_index=1
+        ),
+        ToolpathCut(
+            "early_hole", "FIRST", [], Role.HOLE, True, depth=1, contour_index=2
+        ),
+        ToolpathCut(
+            "late_hole", "SECOND", [], Role.HOLE, True, depth=1, contour_index=0
+        ),
+        ToolpathCut(
+            "late_outer", "SECOND", [], Role.OUTER, True, depth=0, contour_index=1
+        ),
+    ]
+    ordered = order_cuts(cuts, ["FIRST", "SECOND"])
+    assert [c.contour_id for c in ordered] == [
+        "early_hole",
+        "early_open",
+        "early_outer",
+        "late_hole",
+        "late_outer",
+    ]

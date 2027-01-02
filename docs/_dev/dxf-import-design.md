@@ -246,12 +246,24 @@ unions.
 
 ## 9. Cut Order
 
-V1 uses a deterministic order (no travel optimisation):
+Layer order is the primary key: layers are cut top-to-bottom in the Layers table.
+Within each layer, V1 uses this deterministic order (no travel optimisation):
 
-1. Innermost contours before their enclosing contours (descending containment
-   depth), so holes are cut before the part outer boundary.
-2. Within the same depth, preserve layer order and DXF import order.
-3. Open chains follow the same layer/import ordering among themselves.
+1. Closed internal contours (containment depth > 0), deepest-first, so inner
+   islands are cut before their enclosing holes and before the outer profile.
+   Ties preserve DXF import order.
+2. Unclosed geometry, in DXF import order.
+3. Closed external profiles (containment depth 0), in DXF import order.
+
+Ignored layers and non-cut contours are excluded before ordering. Layer order can be
+changed with the Layers-tab Move Up/Move Down controls and is stored per file in the
+sidecar; it participates in undo/redo.
+
+If a closed contour on an earlier layer encloses a contour that will be cut later
+(for example an outer profile on `OUTER` above holes on `HOLES`), the workspace emits
+a prominent `layer_order_containment` warning banner and warnings-tab entry, and
+requires confirmation before Generate/Export. Within a layer, deepest-first avoids
+this hazard automatically.
 
 This order defines "already cut" for lead collision checking (section 10). A future
 pass can add nearest-neighbour travel without changing the model.
@@ -402,7 +414,8 @@ A new tab alongside the QuickShape tab contains:
 
 - **Import / file controls:** open DXF, show source path and units, reload.
 - **Layer panel:** every layer with colour swatch, entity count, and a
-  `Cut`/`Ignore` toggle; global preset and per-file override indication.
+  `Cut`/`Ignore` toggle; Move Up/Move Down controls for top-to-bottom cut order;
+  global preset and per-file override indication.
 - **Process summary:** read-only display of the active process name, material/
   thickness, kerf width, and units used for V1 offsets; a note that changing process
   requires regeneration.
@@ -428,8 +441,8 @@ Qt3D0 backplot remains the verification view of the loaded G-code.
 ## 13. Persistence and Project State
 
 - **Sidecar:** `<dxf name>.mkrom.json` next to the DXF (contains a version, layer
-  mapping overrides, per-contour classification/lead/direction overrides, manual
-  start anchors, and the kerf/settings snapshot used to generate). Living next to the
+  order and mapping overrides, per-contour classification/lead/direction overrides,
+  manual start anchors, and the kerf/settings snapshot used to generate). Living next to the
   DXF matches the user decision; if the directory is not writable, warn and refuse
   to save rather than silently putting it elsewhere.
 - **Global presets:** remembered layer-name-to-operation mappings (and lead defaults)

@@ -34,6 +34,7 @@ class SidecarData:
     source: Optional[str] = None
     units: Optional[str] = None
     kerf_width: Optional[float] = None
+    layer_order: list[str] = field(default_factory=list)
     layer_operations: dict[str, str] = field(default_factory=dict)
     layer_no_kerf: dict[str, bool] = field(default_factory=dict)
     layer_defaults: dict[str, LayerDefaults] = field(default_factory=dict)
@@ -47,6 +48,7 @@ class SidecarData:
             "source": self.source,
             "units": self.units,
             "kerf_width": self.kerf_width,
+            "layer_order": list(self.layer_order),
             "layer_operations": dict(self.layer_operations),
             "layer_no_kerf": dict(self.layer_no_kerf),
             "layer_defaults": {
@@ -74,6 +76,12 @@ class SidecarData:
         version = data.get("version", SIDECAR_VERSION)
         if version != SIDECAR_VERSION:
             warnings.append(f"Unsupported sidecar version {version}; using known fields")
+        layer_order: list[str] = []
+        raw_order = data.get("layer_order", [])
+        if isinstance(raw_order, list):
+            for name in raw_order:
+                if isinstance(name, str) and name not in layer_order:
+                    layer_order.append(name)
         layer_operations: dict[str, str] = {}
         raw_layers = data.get("layer_operations", {})
         if isinstance(raw_layers, dict):
@@ -121,6 +129,7 @@ class SidecarData:
                 source=data.get("source"),
                 units=data.get("units"),
                 kerf_width=kerf,
+                layer_order=layer_order,
                 layer_operations=layer_operations,
                 layer_no_kerf=layer_no_kerf,
                 layer_defaults=layer_defaults,

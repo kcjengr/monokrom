@@ -197,6 +197,30 @@ def test_reset_all_leads_keeps_classification_overrides(tmp_path):
     assert override.lead_in is None and override.lead_out is None
 
 
+def test_layer_order_reorder_undo_persists_and_changes_priority(tmp_path):
+    path = _dxf(tmp_path)
+    state = _state(tmp_path)
+    _load(state, path)
+    original = state.layer_names_in_order()
+    assert "CUT" in original and "SLIT" in original
+    reordered = ["SLIT"] + [name for name in original if name != "SLIT"]
+    state.set_layer_order(reordered)
+    assert state.layer_names_in_order() == reordered
+    assert state.toolpath.cuts[0].layer == "SLIT"
+    data, _, error = load_sidecar(str(path))
+    assert error is None
+    assert data.layer_order == reordered
+    assert state.undo()
+    assert state.layer_names_in_order() == original
+    assert state.redo()
+    assert state.layer_names_in_order() == reordered
+
+    state2 = _state(tmp_path)
+    _load(state2, path)
+    assert state2.layer_names_in_order() == reordered
+    assert state2.toolpath.cuts[0].layer == "SLIT"
+
+
 def test_unwritable_sidecar_reports_error_without_failing_state(tmp_path):
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         pytest.skip("root can write to read-only directories")
