@@ -148,6 +148,7 @@ def translate_toolpath(toolpath: Toolpath, dx: float, dy: float) -> Toolpath:
                 warnings=list(cut.warnings),
                 depth=cut.depth,
                 contour_index=cut.contour_index,
+                kerf_compensated=cut.kerf_compensated,
             )
         )
     return Toolpath(cuts=cuts, warnings=list(toolpath.warnings))

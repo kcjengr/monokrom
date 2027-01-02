@@ -297,6 +297,11 @@ G-Code</string>
                    <string>Operation</string>
                   </property>
                  </column>
+                 <column>
+                  <property name="text">
+                   <string>No Kerf</string>
+                  </property>
+                 </column>
                 </widget>
                </item>
               </layout>

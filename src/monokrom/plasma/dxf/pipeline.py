@@ -64,17 +64,22 @@ def build_toolpath(
     scrap_left_by_id: dict[str, bool] = {}
     kerf_half = max(0.0, process.kerf) / 2.0
 
+    layers_by_name = {layer.name: layer for layer in model.layers}
+
     for contour in contours:
         contour.skipped = False
         override = overrides.get(contour.id)
         role = contour.role
+        layer_info = layers_by_name.get(contour.layer)
+        no_kerf = bool(layer_info and layer_info.no_kerf_compensation)
+        contour_kerf_half = 0.0 if no_kerf else kerf_half
         if contour.closed:
             if role is Role.OPEN:
                 role = Role.HOLE if (contour.depth or 0) % 2 else Role.OUTER
             offset_segments, offset_warnings = offset_contour(
                 contour.segments,
                 role,
-                kerf_half,
+                contour_kerf_half,
                 settings.flatten_tolerance,
             )
             if offset_segments is None:
@@ -117,6 +122,7 @@ def build_toolpath(
             closed=contour.closed,
             depth=contour.depth or 0,
             contour_index=contour.index,
+            kerf_compensated=not no_kerf,
         )
         scrap_left_by_id[contour.id] = scrap_left
         cuts.append(cut)

@@ -25,6 +25,7 @@ class Presets:
     version: int = PRESETS_VERSION
     layer_operations: dict[str, str] = field(default_factory=dict)
     lead_settings: Optional[LeadSettings] = None
+    layer_no_kerf: dict[str, bool] = field(default_factory=dict)
 
     def operation_for(self, layer_name: str) -> Optional[Operation]:
         raw = self.layer_operations.get(layer_name)
@@ -39,6 +40,7 @@ class Presets:
                 if self.lead_settings is not None
                 else None
             ),
+            "layer_no_kerf": dict(self.layer_no_kerf),
         }
 
     @classmethod
@@ -56,10 +58,17 @@ class Presets:
         raw_leads = data.get("lead_settings")
         if raw_leads is not None:
             lead_settings = lead_settings_from_dict(raw_leads)
+        no_kerf: dict[str, bool] = {}
+        raw_no_kerf = data.get("layer_no_kerf", {})
+        if isinstance(raw_no_kerf, dict):
+            for name, value in raw_no_kerf.items():
+                if isinstance(name, str):
+                    no_kerf[name] = bool(value)
         return (
             cls(
                 layer_operations=layers,
                 lead_settings=lead_settings,
+                layer_no_kerf=no_kerf,
             ),
             warnings,
         )

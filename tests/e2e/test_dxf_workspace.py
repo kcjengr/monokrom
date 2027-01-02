@@ -199,6 +199,43 @@ def test_toolpath_view_draws_kerf_band_and_direction_arrows(
     assert arrows[0].rotation() == pytest.approx(-45.0, abs=1.0)
 
 
+def test_dxf_layer_no_kerf_checkbox(vcp, machine_on, tmp_path):
+    path = _write_dxf(tmp_path / "nokerf.dxf")
+    workspace = vcp.dxf_workspace
+    vcp.mainTabWidget.setCurrentWidget(vcp.tab_dxf)
+    process_events(0.05)
+    workspace._load_dxf(str(path))
+    process_events(0.1)
+
+    row = _layer_row(workspace, "CUT")
+    checkbox = workspace.layer_table.cellWidget(row, 3)
+    assert checkbox is not None
+    assert not checkbox.isChecked()
+    checkbox.setChecked(True)
+    process_events(0.1)
+
+    assert workspace.state.layer_no_kerf["CUT"] is True
+    assert all(
+        not cut.kerf_compensated
+        for cut in workspace.state.toolpath.cuts
+        if cut.layer == "CUT"
+    )
+    text = "".join(workspace.state.generate_lines())
+    assert re.search(r"G3 I[-0-9.]+ J[-0-9.]+\n", text) is None
+    data, warnings, error = load_sidecar(str(path))
+    assert error is None
+    assert data.layer_no_kerf.get("CUT") is True
+
+    checkbox.setChecked(False)
+    process_events(0.1)
+    assert workspace.state.layer_no_kerf["CUT"] is False
+    assert all(
+        cut.kerf_compensated
+        for cut in workspace.state.toolpath.cuts
+        if cut.layer == "CUT"
+    )
+
+
 def test_dxf_origin_placement_controls_marker_and_sidecar(
     vcp, machine_on, tmp_path
 ):

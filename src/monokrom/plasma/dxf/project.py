@@ -33,6 +33,7 @@ class SidecarData:
     units: Optional[str] = None
     kerf_width: Optional[float] = None
     layer_operations: dict[str, str] = field(default_factory=dict)
+    layer_no_kerf: dict[str, bool] = field(default_factory=dict)
     contours: dict[str, ContourOverride] = field(default_factory=dict)
     lead_settings: Optional[LeadSettings] = None
     placement: Placement = field(default_factory=Placement)
@@ -44,6 +45,7 @@ class SidecarData:
             "units": self.units,
             "kerf_width": self.kerf_width,
             "layer_operations": dict(self.layer_operations),
+            "layer_no_kerf": dict(self.layer_no_kerf),
             "contours": {
                 contour_id: override_to_dict(override)
                 for contour_id, override in self.contours.items()
@@ -71,6 +73,12 @@ class SidecarData:
             for name, op in raw_layers.items():
                 if isinstance(name, str) and isinstance(op, str):
                     layer_operations[name] = op
+        layer_no_kerf: dict[str, bool] = {}
+        raw_no_kerf = data.get("layer_no_kerf", {})
+        if isinstance(raw_no_kerf, dict):
+            for name, value in raw_no_kerf.items():
+                if isinstance(name, str):
+                    layer_no_kerf[name] = bool(value)
         contours: dict[str, ContourOverride] = {}
         raw_contours = data.get("contours", {})
         if isinstance(raw_contours, dict):
@@ -98,6 +106,7 @@ class SidecarData:
                 units=data.get("units"),
                 kerf_width=kerf,
                 layer_operations=layer_operations,
+                layer_no_kerf=layer_no_kerf,
                 contours=contours,
                 lead_settings=lead_settings,
                 placement=placement,

@@ -65,6 +65,7 @@ class DxfWorkspace(QWidget):
         self._updating = False
         self._dxf_open_dialog = None
         self._dxf_file_view = None
+        self._layer_no_kerf_checks = {}
         self._build_ui()
         self._bind_dxf_dialog()
         self._refresh_all(fit=False)
@@ -90,7 +91,9 @@ class DxfWorkspace(QWidget):
             if name:
                 setattr(self, name, child)
 
-        self.layer_table.setHorizontalHeaderLabels(["Layer", "Entities", "Operation"])
+        self.layer_table.setHorizontalHeaderLabels(
+            ["Layer", "Entities", "Operation", "No Kerf"]
+        )
         self.layer_table.horizontalHeader().setStretchLastSection(True)
         self.layer_table.verticalHeader().setVisible(False)
         self.layer_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -263,6 +266,7 @@ class DxfWorkspace(QWidget):
     def _refresh_layers(self) -> None:
         model = self.state.model
         self.layer_table.setRowCount(0)
+        self._layer_no_kerf_checks = {}
         if model is None:
             return
         self.layer_table.setRowCount(len(model.layers))
@@ -284,6 +288,18 @@ class DxfWorkspace(QWidget):
                     self._on_layer_operation_changed(layer_name, idx, combo)
             )
             self.layer_table.setCellWidget(row, 2, combo)
+            no_kerf = QCheckBox()
+            no_kerf.setToolTip("No kerf compensation")
+            no_kerf.setChecked(
+                bool(self.state.layer_no_kerf.get(layer.name, False))
+            )
+            no_kerf.setEnabled(op is Operation.CUT)
+            no_kerf.toggled.connect(
+                lambda checked, layer_name=layer.name:
+                    self._on_layer_no_kerf_changed(layer_name, checked)
+            )
+            self.layer_table.setCellWidget(row, 3, no_kerf)
+            self._layer_no_kerf_checks[layer.name] = no_kerf
 
     def _refresh_lead_defaults(self) -> None:
         settings = self.state.settings.lead_settings
@@ -538,6 +554,15 @@ class DxfWorkspace(QWidget):
         except ValueError:
             return
         self.state.set_layer_operation(layer_name, operation)
+        checkbox = self._layer_no_kerf_checks.get(layer_name)
+        if checkbox is not None:
+            checkbox.setEnabled(operation is Operation.CUT)
+        self._refresh_view_and_status()
+
+    def _on_layer_no_kerf_changed(self, layer_name: str, checked: bool) -> None:
+        if self._updating:
+            return
+        self.state.set_layer_no_kerf(layer_name, bool(checked))
         self._refresh_view_and_status()
 
     def _lead_settings_from_widgets(self) -> LeadSettings:

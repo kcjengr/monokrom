@@ -101,9 +101,27 @@ def emit_gcode(toolpath: Toolpath, process: ProcessSnapshot) -> list[str]:
             if len(cut.segments) == 1 and isinstance(cut.segments[0], Circle):
                 circle = cut.segments[0]
                 start = geometry.primitive_point_at(circle, cut.start_fraction)
-                path: Optional[list[Primitive]] = None
-                end_point = start
-                full_circle = circle
+                if cut.kerf_compensated:
+                    path: Optional[list[Primitive]] = None
+                    end_point = start
+                    full_circle = circle
+                else:
+                    # Keep an uncompensated circle from being mistaken for a
+                    # compensated hole by the smart-hole preprocessor.
+                    direction = 1.0 if circle.ccw else -1.0
+                    start_angle = direction * geometry.TAU * cut.start_fraction
+                    half_sweep = direction * geometry.pi
+                    path = [
+                        Arc(circle.center, circle.radius, start_angle, half_sweep),
+                        Arc(
+                            circle.center,
+                            circle.radius,
+                            start_angle + half_sweep,
+                            half_sweep,
+                        ),
+                    ]
+                    full_circle = None
+                    end_point = start
             else:
                 path = geometry.rotate_closed_path(cut.segments, cut.start_fraction)
                 full_circle = None

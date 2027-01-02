@@ -54,6 +54,7 @@ class DxfWorkspaceState:
         self.process = ProcessSnapshot(metric=True, kerf=0.0)
         self.settings = default_generation_settings(True)
         self.layer_ops: dict[str, Operation] = {}
+        self.layer_no_kerf: dict[str, bool] = {}
         self.overrides: dict[str, ContourOverride] = {}
         self.placement = Placement()
         self.placement_bbox = None
@@ -127,6 +128,9 @@ class DxfWorkspaceState:
         self.sidecar_error = None
 
         self.layer_ops = {layer.name: layer.operation for layer in model.layers}
+        self.layer_no_kerf = {
+            layer.name: layer.no_kerf_compensation for layer in model.layers
+        }
         if self.presets.lead_settings is not None:
             self.settings.lead_settings = copy.deepcopy(self.presets.lead_settings)
 
@@ -143,6 +147,10 @@ class DxfWorkspaceState:
             preset_op = self.presets.operation_for(layer.name)
             if preset_op is not None:
                 self.layer_ops[layer.name] = preset_op
+            if layer.name in self.presets.layer_no_kerf:
+                self.layer_no_kerf[layer.name] = bool(
+                    self.presets.layer_no_kerf[layer.name]
+                )
             raw = sidecar.layer_operations.get(layer.name)
             if raw is not None:
                 parsed = parse_operation(raw)
@@ -152,6 +160,10 @@ class DxfWorkspaceState:
                     self.sidecar_warnings.append(
                         f"Unknown layer operation for '{layer.name}': {raw}"
                     )
+            if layer.name in sidecar.layer_no_kerf:
+                self.layer_no_kerf[layer.name] = bool(
+                    sidecar.layer_no_kerf[layer.name]
+                )
 
         known_ids = {contour.id for contour in model.contours}
         self.overrides = {}
@@ -208,6 +220,7 @@ class DxfWorkspaceState:
     def _snapshot(self):
         return (
             copy.deepcopy(self.layer_ops),
+            copy.deepcopy(self.layer_no_kerf),
             copy.deepcopy(self.overrides),
             copy.deepcopy(self.settings),
             copy.deepcopy(self.placement),
@@ -222,7 +235,13 @@ class DxfWorkspaceState:
         self._redo_stack.clear()
 
     def _restore(self, snapshot) -> None:
-        self.layer_ops, self.overrides, self.settings, self.placement = snapshot
+        (
+            self.layer_ops,
+            self.layer_no_kerf,
+            self.overrides,
+            self.settings,
+            self.placement,
+        ) = snapshot
         self.regenerate()
         self._persist()
         self._save_presets()
@@ -251,6 +270,7 @@ class DxfWorkspaceState:
             layer_operations={
                 name: op.value for name, op in self.layer_ops.items()
             },
+            layer_no_kerf=dict(self.layer_no_kerf),
             contours={
                 contour_id: override
                 for contour_id, override in self.overrides.items()
@@ -270,6 +290,7 @@ class DxfWorkspaceState:
         self.presets.layer_operations = {
             name: op.value for name, op in self.layer_ops.items()
         }
+        self.presets.layer_no_kerf = dict(self.layer_no_kerf)
         self.presets.lead_settings = copy.deepcopy(self.settings.lead_settings)
         error = save_presets(self.presets, self.presets_path)
         if error and error not in self.sidecar_warnings:
@@ -287,6 +308,9 @@ class DxfWorkspaceState:
             return self.toolpath
         for layer in self.model.layers:
             layer.operation = self.layer_ops.get(layer.name, layer.operation)
+            layer.no_kerf_compensation = self.layer_no_kerf.get(
+                layer.name, layer.no_kerf_compensation
+            )
         for contour in self.model.contours:
             contour.operation = self.layer_ops.get(contour.layer, contour.operation)
         self.toolpath = build_toolpath(
@@ -338,6 +362,17 @@ class DxfWorkspaceState:
         self.placement = copy.deepcopy(placement)
         self.regenerate()
         self._persist()
+
+    def set_layer_no_kerf(self, layer_name: str, no_kerf: bool) -> None:
+        if self.model is None:
+            return
+        if bool(self.layer_no_kerf.get(layer_name, False)) == bool(no_kerf):
+            return
+        self._push_undo()
+        self.layer_no_kerf[layer_name] = bool(no_kerf)
+        self.regenerate()
+        self._persist()
+        self._save_presets()
 
     def set_layer_operation(self, layer_name: str, operation: Operation) -> None:
         if self.model is None:

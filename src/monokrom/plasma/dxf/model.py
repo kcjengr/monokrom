@@ -127,6 +127,7 @@ class LayerInfo:
     suggested_operation: Operation = Operation.CUT
     operation: Operation = Operation.CUT
     source_index: int = 0
+    no_kerf_compensation: bool = False
 
 
 @dataclass
@@ -187,6 +188,7 @@ class ToolpathCut:
     warnings: list[str] = field(default_factory=list)
     depth: int = 0
     contour_index: int = 0
+    kerf_compensated: bool = True
 
 
 @dataclass
