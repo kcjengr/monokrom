@@ -5,10 +5,14 @@ from typing import Optional
 
 from .model import (
     ContourOverride,
+    CutStyle,
+    CutStyleOverride,
     LeadOverride,
     LeadSettings,
     LeadType,
     Operation,
+    PerforatePlacement,
+    PerforateSettings,
     Placement,
     PlacementMode,
 )
@@ -122,6 +126,9 @@ def override_to_dict(override: ContourOverride) -> dict:
     lead_out = lead_override_to_dict(override.lead_out)
     if lead_out is not None:
         result["lead_out"] = lead_out
+    cut_style = cut_style_to_dict(override.cut_style)
+    if cut_style is not None:
+        result["cut_style"] = cut_style
     return result
 
 
@@ -145,7 +152,46 @@ def override_from_dict(data) -> Optional[ContourOverride]:
         anchor_fraction=_float_or_none(data.get("anchor_fraction")),
         lead_in=lead_override_from_dict(data.get("lead_in")),
         lead_out=lead_override_from_dict(data.get("lead_out")),
+        cut_style=cut_style_from_dict(data.get("cut_style")),
     )
+    return None if override.is_empty() else override
+
+
+def cut_style_to_dict(cut_style: Optional[CutStyleOverride]) -> Optional[dict]:
+    if cut_style is None or cut_style.is_empty():
+        return None
+    return {
+        "style": cut_style.style.value,
+        "perforate": {
+            "cut_size": cut_style.perforate.cut_size,
+            "cut_count": int(cut_style.perforate.cut_count),
+            "placement": cut_style.perforate.placement.value,
+        },
+    }
+
+
+def cut_style_from_dict(data) -> Optional[CutStyleOverride]:
+    if not isinstance(data, dict):
+        return None
+    raw_style = data.get("style", CutStyle.NORMAL.value)
+    try:
+        style = CutStyle(str(raw_style))
+    except ValueError:
+        style = CutStyle.NORMAL
+    raw_perf = data.get("perforate", {})
+    if not isinstance(raw_perf, dict):
+        raw_perf = {}
+    raw_placement = raw_perf.get("placement", PerforatePlacement.CENTER.value)
+    try:
+        placement = PerforatePlacement(str(raw_placement))
+    except ValueError:
+        placement = PerforatePlacement.CENTER
+    perforate = PerforateSettings(
+        cut_size=_float(raw_perf.get("cut_size"), 20.0),
+        cut_count=max(0, int(_float(raw_perf.get("cut_count"), 0.0))),
+        placement=placement,
+    )
+    override = CutStyleOverride(style=style, perforate=perforate)
     return None if override.is_empty() else override
 
 

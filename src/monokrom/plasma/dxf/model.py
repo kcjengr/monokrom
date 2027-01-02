@@ -39,6 +39,34 @@ class PlacementMode(str, Enum):
     CUSTOM_OFFSET = "custom_offset"
 
 
+class CutStyle(str, Enum):
+    NORMAL = "normal"
+    PERFORATE = "perforate"
+
+
+class PerforatePlacement(str, Enum):
+    ENDS = "ends"
+    CENTER = "center"
+
+
+@dataclass
+class PerforateSettings:
+    """Perforation parameters. Lengths are in machine units."""
+
+    cut_size: float = 20.0
+    cut_count: int = 0
+    placement: PerforatePlacement = PerforatePlacement.CENTER
+
+
+@dataclass
+class CutStyleOverride:
+    style: CutStyle = CutStyle.NORMAL
+    perforate: PerforateSettings = field(default_factory=PerforateSettings)
+
+    def is_empty(self) -> bool:
+        return self.style is CutStyle.NORMAL
+
+
 @dataclass
 class Placement:
     mode: PlacementMode = PlacementMode.DXF_ORIGIN
@@ -96,6 +124,7 @@ class ContourOverride:
     anchor_fraction: Optional[float] = None
     lead_in: Optional[LeadOverride] = None
     lead_out: Optional[LeadOverride] = None
+    cut_style: Optional[CutStyleOverride] = None
 
     def is_empty(self) -> bool:
         return (
@@ -106,6 +135,7 @@ class ContourOverride:
             and self.anchor_fraction is None
             and (self.lead_in is None or self.lead_in.is_empty())
             and (self.lead_out is None or self.lead_out.is_empty())
+            and (self.cut_style is None or self.cut_style.is_empty())
         )
 
 
