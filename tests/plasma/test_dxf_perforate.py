@@ -1,13 +1,23 @@
 """Unit tests for perforation layout calculations and cut style data."""
+import re
+
 import pytest
 
+from monokrom.plasma.dxf.gcode import emit_gcode
 from monokrom.plasma.dxf.geometry import Line, Point, primitive_length
 from monokrom.plasma.dxf.model import (
+    Contour,
     ContourOverride,
     CutStyle,
     CutStyleOverride,
+    DxfModel,
+    LayerInfo,
+    LeadSettings,
+    Operation,
     PerforatePlacement,
     PerforateSettings,
+    ProcessSnapshot,
+    Role,
 )
 from monokrom.plasma.dxf.perforate import (
     calculate_layout,
@@ -15,8 +25,10 @@ from monokrom.plasma.dxf.perforate import (
     perforate_segments,
     segments_length,
 )
+from monokrom.plasma.dxf.pipeline import build_toolpath
 from monokrom.plasma.dxf.project import SidecarData
 from monokrom.plasma.dxf.serialize import override_from_dict, override_to_dict
+from monokrom.plasma.dxf.settings import default_generation_settings
 
 
 def test_default_cut_count_matches_gap_closest_to_cut_size():
@@ -122,6 +134,124 @@ def test_cut_style_override_serialization(tmp_path):
     normal = ContourOverride(cut_style=CutStyleOverride())
     assert override_to_dict(normal) == {}
     assert override_from_dict({}) is None
+
+
+def _open_model(length=100.0):
+    contour = Contour(
+        id="slit",
+        layer="CUT",
+        segments=[Line(Point(0, 0), Point(length, 0))],
+        closed=False,
+        index=0,
+        operation=Operation.CUT,
+    )
+    return DxfModel(
+        source_path="test.dxf",
+        source_units="mm",
+        machine_metric=True,
+        layers=[LayerInfo("CUT", entity_count=1)],
+        contours=[contour],
+    )
+
+
+def _perforate_override(count=3, cut_size=20.0, placement=PerforatePlacement.CENTER):
+    return ContourOverride(
+        cut_style=CutStyleOverride(
+            style=CutStyle.PERFORATE,
+            perforate=PerforateSettings(
+                cut_size=cut_size, cut_count=count, placement=placement
+            ),
+        )
+    )
+
+
+def test_pipeline_splits_perforated_open_contour_without_leads():
+    process = ProcessSnapshot(metric=True, kerf=2.0)
+    settings = default_generation_settings(True)
+    settings.lead_settings = LeadSettings(lead_in_enabled=True)
+    toolpath = build_toolpath(
+        _open_model(100.0),
+        process,
+        settings,
+        overrides={"slit": _perforate_override(3)},
+    )
+    assert len(toolpath.cuts) == 1
+    cut = toolpath.cuts[0]
+    assert cut.cut_style is CutStyle.PERFORATE
+    assert cut.cut_runs is not None and len(cut.cut_runs) == 3
+    assert cut.perforate_count == 3
+    assert cut.perforate_gap == pytest.approx(10.0)
+    assert cut.lead_in is None and cut.lead_out is None
+    assert not toolpath.warnings
+
+    text = "".join(emit_gcode(toolpath, process))
+    assert text.count("M3 $0 S1") == 3
+    assert text.count("M5 $0") == 3
+    # Each torch cycle starts with a rapid to the cut section start.
+    rapids = re.findall(r"G0 X([-0-9.]+) Y([-0-9.]+)", text)
+    assert [float(x) for x, _ in rapids] == pytest.approx([10.0, 40.0, 70.0])
+    cuts = re.findall(r"G1 X([-0-9.]+) Y([-0-9.]+)", text)
+    assert [float(x) for x, _ in cuts] == pytest.approx([30.0, 60.0, 90.0])
+
+
+def test_pipeline_perforation_clamps_and_warns():
+    process = ProcessSnapshot(metric=True, kerf=2.0)
+    settings = default_generation_settings(True)
+    toolpath = build_toolpath(
+        _open_model(100.0),
+        process,
+        settings,
+        overrides={"slit": _perforate_override(10)},
+    )
+    cut = toolpath.cuts[0]
+    assert cut.perforate_count == 3
+    assert any(w.code == "perforation" for w in toolpath.warnings)
+
+
+def test_pipeline_perforation_no_valid_layout_skips_contour():
+    process = ProcessSnapshot(metric=True, kerf=2.0)
+    settings = default_generation_settings(True)
+    toolpath = build_toolpath(
+        _open_model(10.0),
+        process,
+        settings,
+        overrides={"slit": _perforate_override(1, cut_size=20.0)},
+    )
+    assert toolpath.cuts == []
+    assert any(w.code == "perforation" for w in toolpath.warnings)
+
+
+def test_pipeline_perforation_falls_back_for_closed_contour():
+    process = ProcessSnapshot(metric=True, kerf=2.0)
+    settings = default_generation_settings(True)
+    settings.lead_settings = LeadSettings(lead_in_enabled=False)
+    closed = Contour(
+        id="closed",
+        layer="CUT",
+        segments=[
+            Line(Point(0, 0), Point(50, 0)),
+            Line(Point(50, 0), Point(50, 50)),
+            Line(Point(50, 50), Point(0, 50)),
+            Line(Point(0, 50), Point(0, 0)),
+        ],
+        closed=True,
+        index=0,
+        operation=Operation.CUT,
+    )
+    model = DxfModel(
+        source_path="test.dxf",
+        source_units="mm",
+        machine_metric=True,
+        layers=[LayerInfo("CUT", entity_count=1)],
+        contours=[closed],
+    )
+    toolpath = build_toolpath(
+        model, process, settings, overrides={"closed": _perforate_override(3)}
+    )
+    assert len(toolpath.cuts) == 1
+    assert toolpath.cuts[0].cut_style is CutStyle.NORMAL
+    assert toolpath.cuts[0].cut_runs is None
+    assert any(w.code == "perforation_closed" for w in toolpath.warnings)
 
 
 def test_sidecar_roundtrip_with_cut_style(tmp_path):

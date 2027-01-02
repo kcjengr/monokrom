@@ -8,6 +8,7 @@ from .leads import CollisionIndex, place_leads
 from .model import (
     Contour,
     ContourOverride,
+    CutStyle,
     DxfModel,
     DxfWarning,
     GenerationSettings,
@@ -20,6 +21,11 @@ from .model import (
 )
 from .offset import offset_contour
 from .order import order_cuts
+from .perforate import (
+    calculate_layout,
+    perforate_segments,
+    segments_length,
+)
 from .topology import build_containment
 
 
@@ -114,6 +120,52 @@ def build_toolpath(
                 offset_segments = reverse_segments(offset_segments)
             scrap_left = True
 
+        cut_runs = None
+        cut_style = CutStyle.NORMAL
+        perforate_count = 0
+        perforate_gap = 0.0
+        cut_override = override.cut_style if override is not None else None
+        if (
+            cut_override is not None
+            and cut_override.style is CutStyle.PERFORATE
+        ):
+            if contour.closed:
+                warnings.append(
+                    DxfWarning(
+                        "perforation_closed",
+                        "Perforation applies only to open contours; using normal cut",
+                        layer=contour.layer,
+                        contour_id=contour.id,
+                    )
+                )
+            else:
+                length = segments_length(offset_segments)
+                layout = calculate_layout(
+                    length,
+                    cut_override.perforate.cut_size,
+                    cut_override.perforate.cut_count,
+                    cut_override.perforate.placement,
+                )
+                for message in layout.warnings:
+                    warnings.append(
+                        DxfWarning(
+                            "perforation",
+                            message,
+                            layer=contour.layer,
+                            contour_id=contour.id,
+                        )
+                    )
+                if layout.count <= 0:
+                    contour.skipped = True
+                    continue
+                cut_runs = perforate_segments(offset_segments, layout)
+                if not cut_runs:
+                    contour.skipped = True
+                    continue
+                cut_style = CutStyle.PERFORATE
+                perforate_count = layout.count
+                perforate_gap = layout.gap
+
         cut = ToolpathCut(
             contour_id=contour.id,
             layer=contour.layer,
@@ -123,6 +175,10 @@ def build_toolpath(
             depth=contour.depth or 0,
             contour_index=contour.index,
             kerf_compensated=not no_kerf,
+            cut_style=cut_style,
+            cut_runs=cut_runs,
+            perforate_count=perforate_count,
+            perforate_gap=perforate_gap,
         )
         scrap_left_by_id[contour.id] = scrap_left
         cuts.append(cut)
@@ -132,9 +188,17 @@ def build_toolpath(
     if leads_enabled and ordered:
         collision = CollisionIndex(settings.collision_flatten_tolerance)
         for cut in ordered:
-            collision.add_primitives(cut.contour_id, cut.segments, closed=cut.closed)
+            if cut.cut_runs:
+                for run in cut.cut_runs:
+                    collision.add_primitives(cut.contour_id, run, closed=False)
+            else:
+                collision.add_primitives(cut.contour_id, cut.segments, closed=cut.closed)
 
         for cut in ordered:
+            if cut.cut_style is CutStyle.PERFORATE:
+                cut.lead_in = None
+                cut.lead_out = None
+                continue
             override = overrides.get(cut.contour_id)
             result = place_leads(
                 cut,

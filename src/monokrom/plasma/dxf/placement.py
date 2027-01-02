@@ -149,6 +149,14 @@ def translate_toolpath(toolpath: Toolpath, dx: float, dy: float) -> Toolpath:
                 depth=cut.depth,
                 contour_index=cut.contour_index,
                 kerf_compensated=cut.kerf_compensated,
+                cut_style=cut.cut_style,
+                cut_runs=(
+                    [translate_segments(run, dx, dy) for run in cut.cut_runs]
+                    if cut.cut_runs is not None
+                    else None
+                ),
+                perforate_count=cut.perforate_count,
+                perforate_gap=cut.perforate_gap,
             )
         )
     return Toolpath(cuts=cuts, warnings=list(toolpath.warnings))

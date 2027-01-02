@@ -5,7 +5,7 @@ from typing import Optional
 
 from . import geometry
 from .geometry import Arc, Circle, Line, Point, Primitive
-from .model import ProcessSnapshot, Toolpath, ToolpathCut
+from .model import CutStyle, ProcessSnapshot, Toolpath, ToolpathCut
 from .. import quickshapes as qs
 
 
@@ -96,6 +96,15 @@ def emit_gcode(toolpath: Toolpath, process: ProcessSnapshot) -> list[str]:
 
     for cut in toolpath.cuts:
         if not cut.segments:
+            continue
+        if cut.cut_style is CutStyle.PERFORATE and cut.cut_runs:
+            for run in cut.cut_runs:
+                if not run:
+                    continue
+                emitter.rapid(geometry.primitive_start(run[0]))
+                qs.start_cut(lines)
+                emitter.primitives(run)
+                qs.stop_cut(lines)
             continue
         if cut.closed:
             if len(cut.segments) == 1 and isinstance(cut.segments[0], Circle):

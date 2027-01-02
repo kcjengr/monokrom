@@ -219,6 +219,10 @@ class ToolpathCut:
     depth: int = 0
     contour_index: int = 0
     kerf_compensated: bool = True
+    cut_style: CutStyle = CutStyle.NORMAL
+    cut_runs: Optional[list[list[Primitive]]] = None
+    perforate_count: int = 0
+    perforate_gap: float = 0.0
 
 
 @dataclass
