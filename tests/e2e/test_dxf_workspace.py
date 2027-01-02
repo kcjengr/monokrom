@@ -418,6 +418,7 @@ def test_dxf_selected_contour_cut_style_perforate(vcp, machine_on, tmp_path):
         "Lead In",
         "Lead Out",
         "Cut Style",
+        "Tabs",
     ]
     open_cut = next(
         c for c in workspace.state.toolpath.cuts if c.role.value == "open"
@@ -431,9 +432,7 @@ def test_dxf_selected_contour_cut_style_perforate(vcp, machine_on, tmp_path):
         "Use layer/global default",
         "Normal Cut",
         "Perforate",
-        "Tabs",
     ]
-    assert not combo.model().item(combo.findData("tabs")).isEnabled()
 
     combo.setCurrentIndex(combo.findData(CutStyle.PERFORATE.value))
     process_events(0.1)
@@ -815,6 +814,142 @@ def test_dxf_layer_order_ui_reorder_and_nesting_warning(
     sidecar, _, error = load_sidecar(str(path))
     assert error is None
     assert sidecar.layer_order.index("HOLES") < sidecar.layer_order.index("OUTER")
+
+
+def test_dxf_tab_placement_drag_leads_and_clear(vcp, machine_on, tmp_path):
+    path = _write_dxf(tmp_path / "tabsui.dxf")
+    workspace = vcp.dxf_workspace
+    vcp.mainTabWidget.setCurrentWidget(vcp.tab_dxf)
+    process_events(0.05)
+    workspace._load_dxf(str(path))
+    process_events(0.1)
+    cuts = workspace.state.toolpath.cuts
+    outer = next(c for c in cuts if c.role.value == "outer")
+    slit = next(c for c in cuts if c.role.value == "open")
+
+    # Enter Place Tabs mode and click three arbitrary positions on the outer cut.
+    workspace.btn_place_tabs.click()
+    process_events(0.05)
+    assert workspace.btn_place_tabs.isChecked()
+    assert workspace.view._place_tabs is True
+    for fraction in (0.10, 0.40, 0.75):
+        _click_contour(workspace, outer.contour_id, fraction)
+    override = workspace.state.current_override(outer.contour_id)
+    assert override.tabs == pytest.approx([0.10, 0.40, 0.75], abs=0.01)
+    cut = next(
+        c for c in workspace.state.toolpath.cuts
+        if c.contour_id == outer.contour_id
+    )
+    assert cut.cut_style is CutStyle.TABS
+    assert len(cut.cut_runs) == 3
+    assert len(workspace.view._tab_bars) == 3
+    assert workspace.lbl_tabs_count.text() == "3 tabs"
+    assert workspace.state.selected_contour_id == outer.contour_id
+
+    # Clicking an existing tab glyph in placement mode removes it.
+    first_fraction = override.tabs[1]
+    _click_contour(workspace, outer.contour_id, first_fraction)
+    assert len(workspace.state.current_override(outer.contour_id).tabs) == 2
+    assert len(workspace.view._tab_bars) == 2
+    assert workspace.lbl_tabs_count.text() == "2 tabs"
+
+    # Open contours reject tab placement with a warning.
+    _click_contour(workspace, slit.contour_id)
+    assert workspace.state.current_override(slit.contour_id).tabs == []
+    warning_texts = [
+        workspace.warning_list.item(i).text()
+        for i in range(workspace.warning_list.count())
+    ]
+    assert any("[tabs_open_contour]" in text for text in warning_texts)
+
+    # Re-add a third tab, then exit placement mode and select the outer contour.
+    _click_contour(workspace, outer.contour_id, 0.55)
+    workspace.btn_place_tabs.click()
+    process_events(0.05)
+    assert not workspace.btn_place_tabs.isChecked()
+    _click_contour(workspace, outer.contour_id, 0.5)
+    assert workspace.state.selected_contour_id == outer.contour_id
+    assert workspace.lbl_tabs_count.text() == "3 tabs"
+    assert workspace.chk_tabs_leads.isEnabled()
+    assert not workspace.chk_tabs_leads.isChecked()
+
+    # Enable leads at tab breaks and confirm per-run leads appear.
+    workspace.chk_tabs_leads.setChecked(True)
+    process_events(0.1)
+    override = workspace.state.current_override(outer.contour_id)
+    assert override.tab_leads is True
+    cut = next(
+        c for c in workspace.state.toolpath.cuts
+        if c.contour_id == outer.contour_id
+    )
+    assert cut.run_leads is not None and len(cut.run_leads) == 3
+    assert all(
+        lead_in is not None and lead_in.segments
+        for lead_in, _ in cut.run_leads
+    )
+
+    # Changing global tab width rebuilds the tabs and updates the label.
+    workspace.spin_tab_width.setValue(8.0)
+    process_events(0.1)
+    assert workspace.state.settings.tab_width == pytest.approx(8.0)
+    out = next(
+        c for c in workspace.state.toolpath.cuts
+        if c.contour_id == outer.contour_id
+    )
+    assert out.tab_width == pytest.approx(8.0)
+    assert "8" in workspace.lbl_tab_width_info.text()
+    sidecar, _, error = load_sidecar(str(path))
+    assert error is None
+    assert sidecar.tab_width == pytest.approx(8.0)
+    assert sidecar.contours[outer.contour_id].tabs
+    text = "".join(workspace.state.generate_lines())
+    # 3 tab runs on outer + 1 hole cut + 1 open slit cut.
+    assert text.count("M3 $0 S1") == 5
+    assert text.count("M5 $0") == 5
+
+    # Drag a tab glyph along the contour in normal mode.
+    view = workspace.view
+    cut = next(
+        c for c in workspace.state.toolpath.cuts
+        if c.contour_id == outer.contour_id
+    )
+    old_fraction = workspace.state.current_override(outer.contour_id).tabs[-1]
+    new_fraction = 0.90
+    old_point, _ = point_tangent_at_fraction(cut.segments, old_fraction)
+    new_point, _ = point_tangent_at_fraction(cut.segments, new_fraction)
+    old_pos = view.mapFromScene(QPointF(old_point.x, -old_point.y))
+    new_pos = view.mapFromScene(QPointF(new_point.x, -new_point.y))
+    QTest.mousePress(
+        view.viewport(), Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier, old_pos,
+    )
+    process_events(0.05)
+    QTest.mouseMove(view.viewport(), new_pos)
+    process_events(0.05)
+    QTest.mouseRelease(
+        view.viewport(), Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier, new_pos,
+    )
+    process_events(0.1)
+    tabs_after = workspace.state.current_override(outer.contour_id).tabs
+    assert len(tabs_after) == 3
+    assert tabs_after[-1] == pytest.approx(new_fraction, abs=0.03)
+
+    # Remove-last and clear buttons update the contour.
+    workspace.btn_remove_last_tab.click()
+    process_events(0.1)
+    assert len(workspace.state.current_override(outer.contour_id).tabs) == 2
+    workspace.btn_clear_tabs.click()
+    process_events(0.1)
+    assert workspace.state.current_override(outer.contour_id).tabs == []
+    assert workspace.state.current_override(outer.contour_id).tab_leads is False
+    cut = next(
+        c for c in workspace.state.toolpath.cuts
+        if c.contour_id == outer.contour_id
+    )
+    assert cut.cut_style is CutStyle.NORMAL
+    workspace.state.set_tab_width(5.0)
+    workspace._refresh_all(fit=False)
 
 
 def test_dxf_layer_no_kerf_checkbox(vcp, machine_on, tmp_path):

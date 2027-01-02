@@ -2,14 +2,21 @@
 import ezdxf
 import pytest
 
+from monokrom.plasma.dxf.geometry import Circle, Point
 from monokrom.plasma.dxf.model import (
+    Contour,
     ContourOverride,
     CutStyle,
+    DxfModel,
+    LayerInfo,
     LeadSettings,
     LeadType,
+    Operation,
     ProcessSnapshot,
     Role,
 )
+from monokrom.plasma.dxf.pipeline import build_toolpath
+from monokrom.plasma.dxf.settings import default_generation_settings
 from monokrom.plasma.dxf.perforate import segments_length
 from monokrom.plasma.dxf.presets import load_presets
 from monokrom.plasma.dxf.project import load_sidecar
@@ -235,4 +242,40 @@ def test_tab_overlap_open_warning_and_invalid_width(tmp_path):
     assert any(
         w.code == "tabs" and "larger than the contour" in w.message
         for w in state.warnings
+    )
+
+
+def test_tabs_on_round_contour_accept_arbitrary_clock_positions():
+    contour = Contour(
+        id="disc",
+        layer="CUT",
+        segments=[Circle(Point(0, 0), 100.0)],
+        closed=True,
+        index=0,
+        operation=Operation.CUT,
+    )
+    model = DxfModel(
+        source_path="round.dxf",
+        source_units="mm",
+        machine_metric=True,
+        layers=[LayerInfo("CUT", entity_count=1)],
+        contours=[contour],
+    )
+    # 01:00, 04:00, 09:00 on a circle; arbitrary non-even spacing.
+    override = ContourOverride(tabs=[0.08, 0.33, 0.75])
+    toolpath = build_toolpath(
+        model,
+        ProcessSnapshot(metric=True, kerf=2.0),
+        default_generation_settings(True),
+        overrides={"disc": override},
+    )
+    cut = toolpath.cuts[0]
+    assert cut.cut_style is CutStyle.TABS
+    assert cut.tabs == pytest.approx([0.08, 0.33, 0.75])
+    assert len(cut.cut_runs) == 3
+    assert len(cut.cut_gaps) == 3
+    assert all(run for run in cut.cut_runs)
+    assert any(lead_in is not None for lead_in, _ in (cut.run_leads or []))
+    assert not any(
+        w.code in ("tabs", "tabs_open_contour") for w in toolpath.warnings
     )

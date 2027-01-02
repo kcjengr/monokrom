@@ -611,6 +611,26 @@ class DxfWorkspaceState:
         self.regenerate()
         self._persist()
 
+    def batch_set_tab_leads(self, contour_ids, enabled: bool) -> None:
+        if self.model is None:
+            return
+        value = bool(enabled)
+        ids = [
+            cid
+            for cid in contour_ids
+            if self.contour(cid) is not None
+            and self.contour(cid).closed
+            and self.current_override(cid).tabs
+            and self.current_override(cid).tab_leads != value
+        ]
+        if not ids:
+            return
+
+        def mutate(override: ContourOverride) -> None:
+            override.tab_leads = value if override.tabs else False
+
+        self.batch_update_overrides(ids, mutate)
+
     def set_tab_leads(self, contour_id: str, enabled: bool) -> bool:
         contour = self.contour(contour_id)
         if contour is None or not contour.closed:

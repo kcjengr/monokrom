@@ -166,12 +166,6 @@ class DxfWorkspace(QWidget):
         self.cmb_cut_style.addItem("Use layer/global default", None)
         self.cmb_cut_style.addItem("Normal Cut", CutStyle.NORMAL.value)
         self.cmb_cut_style.addItem("Perforate", CutStyle.PERFORATE.value)
-        self.cmb_cut_style.addItem("Tabs", "tabs")
-        model = self.cmb_cut_style.model()
-        if hasattr(model, "item"):
-            tabs_item = model.item(self.cmb_cut_style.count() - 1)
-            if tabs_item is not None:
-                tabs_item.setEnabled(False)
         self.cmb_perforate_placement.addItem(
             "Center", PerforatePlacement.CENTER.value
         )
@@ -236,12 +230,6 @@ class DxfWorkspace(QWidget):
         self.cmb_layer_cut_style.addItem(
             "Perforate", CutStyle.PERFORATE.value
         )
-        self.cmb_layer_cut_style.addItem("Tabs", "tabs")
-        combo_model = self.cmb_layer_cut_style.model()
-        if hasattr(combo_model, "item"):
-            tabs_item = combo_model.item(self.cmb_layer_cut_style.count() - 1)
-            if tabs_item is not None:
-                tabs_item.setEnabled(False)
         self.cmb_layer_perforate_placement.addItem(
             "Center", PerforatePlacement.CENTER.value
         )
@@ -321,9 +309,17 @@ class DxfWorkspace(QWidget):
         self.btn_undo.clicked.connect(self._undo)
         self.btn_redo.clicked.connect(self._redo)
         self.btn_multi_select.toggled.connect(self._on_multi_select_toggled)
+        self.btn_place_tabs.toggled.connect(self._on_place_tabs_toggled)
         self.view.contourSelected.connect(self._on_view_selected)
         self.view.contourToggled.connect(self._on_view_toggled)
         self.view.anchorDragged.connect(self._on_anchor_dragged)
+        self.view.tabPlaced.connect(self._on_tab_placed)
+        self.view.tabMoved.connect(self._on_tab_moved)
+        self.view.tabRemoved.connect(self._on_tab_removed)
+        self.spin_tab_width.valueChanged.connect(self._on_tab_width_changed)
+        self.chk_tabs_leads.toggled.connect(self._on_tab_leads_toggled)
+        self.btn_remove_last_tab.clicked.connect(self._on_remove_last_tab)
+        self.btn_clear_tabs.clicked.connect(self._on_clear_tabs)
         self.warning_list.itemClicked.connect(self._on_warning_clicked)
         self.chk_ignore_contour.stateChanged.connect(
             self._on_override_control_changed
@@ -682,12 +678,14 @@ class DxfWorkspace(QWidget):
         self.spin_lead_out_sweep.setValue(settings.lead_out_sweep)
         self.spin_overburn_length.setValue(settings.overburn_length)
         unit = self._unit_label()
+        self.spin_tab_width.setValue(self.state.settings.tab_width)
         for spin in (
             self.spin_lead_in_length,
             self.spin_lead_in_radius,
             self.spin_lead_out_length,
             self.spin_lead_out_radius,
             self.spin_overburn_length,
+            self.spin_tab_width,
         ):
             spin.setSuffix(f" {unit}")
         for spin in (self.spin_lead_in_angle, self.spin_lead_in_sweep, self.spin_lead_out_sweep):
@@ -940,6 +938,39 @@ class DxfWorkspace(QWidget):
             text = "Mixed cut style override state."
         self.lbl_cut_style_status.setText(text)
 
+    def _refresh_tab_controls(self, ids: list[str]) -> None:
+        unit = self._unit_label()
+        self.lbl_tab_width_info.setText(
+            f"Tab width: {self.state.settings.tab_width:g} {unit} "
+            "(change in Lead Defaults)"
+        )
+        if not ids:
+            self.lbl_tabs_count.setText("0 tabs")
+            self.chk_tabs_leads.blockSignals(True)
+            self.chk_tabs_leads.setChecked(False)
+            self.chk_tabs_leads.setEnabled(False)
+            self.chk_tabs_leads.blockSignals(False)
+            self.btn_remove_last_tab.setEnabled(False)
+            self.btn_clear_tabs.setEnabled(False)
+            return
+        primary_id = self.state.selected_contour_id
+        if primary_id not in ids:
+            primary_id = ids[-1]
+        override = self.state.current_override(primary_id)
+        tabs = override.tabs
+        count = len(tabs)
+        self.lbl_tabs_count.setText("1 tab" if count == 1 else f"{count} tabs")
+        contour = self.state.contour(primary_id)
+        can_have_tabs = bool(contour is not None and contour.closed)
+        self.chk_tabs_leads.blockSignals(True)
+        self.chk_tabs_leads.setChecked(bool(override.tab_leads))
+        self.chk_tabs_leads.setEnabled(can_have_tabs and count > 0)
+        self.chk_tabs_leads.blockSignals(False)
+        self.btn_remove_last_tab.setEnabled(bool(tabs))
+        self.btn_clear_tabs.setEnabled(
+            any(self.state.current_override(cid).tabs for cid in ids)
+        )
+
     def _refresh_selected(self) -> None:
         ids = self._selected_ids()
         if not ids:
@@ -948,6 +979,7 @@ class DxfWorkspace(QWidget):
             self.lbl_lead_in_status.setText("Select a contour to edit overrides.")
             self.lbl_lead_out_status.setText("Select a contour to edit overrides.")
             self.lbl_cut_style_status.setText("Select a contour to edit overrides.")
+            self._refresh_tab_controls([])
             self._clear_selection_ui_state()
             self._reset_mixed_controls()
             return
@@ -1084,6 +1116,7 @@ class DxfWorkspace(QWidget):
         else:
             self.lbl_perforate_gap.setText("-")
         self._update_override_status(ids)
+        self._refresh_tab_controls(ids)
         self.btn_apply_selected.setEnabled(bool(self._staged_fields))
 
     def _widget_field_value(self, key: str):
@@ -1423,6 +1456,9 @@ class DxfWorkspace(QWidget):
         self.btn_generate.setEnabled(has_model)
         self.btn_export.setEnabled(has_model)
         self.btn_reset_leads.setEnabled(has_model)
+        self.btn_place_tabs.setEnabled(has_model)
+        if not has_model and self.btn_place_tabs.isChecked():
+            self.btn_place_tabs.setChecked(False)
         self.btn_undo.setEnabled(self.state.undo_available())
         self.btn_redo.setEnabled(self.state.redo_available())
         if not has_model:
@@ -1523,7 +1559,10 @@ class DxfWorkspace(QWidget):
             return
         if self.btn_multi_select.isChecked():
             self.btn_multi_select.setChecked(False)
+        if self.btn_place_tabs.isChecked():
+            self.btn_place_tabs.setChecked(False)
         self.view.set_multi_select(False)
+        self.view.set_tab_placement(False)
         self._clear_selection_ui_state()
         self._refresh_all(fit=True)
 
@@ -1592,6 +1631,85 @@ class DxfWorkspace(QWidget):
         self.state.set_lead_settings(self._lead_settings_from_widgets())
         self._refresh_view_and_status()
 
+    def _on_tab_width_changed(self, value: float) -> None:
+        if self._updating or self.state.model is None:
+            return
+        self.state.set_tab_width(float(value))
+        self._refresh_view_and_status()
+
+    def _on_place_tabs_toggled(self, checked: bool) -> None:
+        if checked and self.btn_multi_select.isChecked():
+            self.btn_multi_select.setChecked(False)
+        self.view.set_tab_placement(bool(checked))
+
+    def _on_tab_placed(self, contour_id: str, fraction: float) -> None:
+        if self.state.model is None:
+            return
+        contour = self.state.contour(contour_id)
+        self.state.select_contour(contour_id)
+        if contour is None or not contour.closed:
+            self.state.ui_warnings = [
+                DxfWarning(
+                    "tabs_open_contour",
+                    "Tabs apply only to closed contours; ignored",
+                    layer=contour.layer if contour is not None else None,
+                    contour_id=contour_id,
+                )
+            ]
+            self._refresh_view_and_status()
+            return
+        self.state.add_tab(contour_id, fraction)
+        self._clear_selection_ui_state()
+        self._refresh_all(fit=False)
+
+    def _on_tab_moved(
+        self, contour_id: str, index: int, fraction: float
+    ) -> None:
+        if self.state.model is None:
+            return
+        if self.state.move_tab(contour_id, index, fraction):
+            self.state.select_contour(contour_id)
+            self._clear_selection_ui_state()
+            self._refresh_all(fit=False)
+
+    def _on_tab_removed(self, contour_id: str, index: int) -> None:
+        if self.state.model is None:
+            return
+        if self.state.remove_tab(contour_id, index):
+            self._clear_selection_ui_state()
+            self._refresh_all(fit=False)
+
+    def _on_tab_leads_toggled(self, checked: bool) -> None:
+        if self._updating or self.state.model is None:
+            return
+        ids = self._selected_ids()
+        if not ids:
+            return
+        self.state.batch_set_tab_leads(ids, bool(checked))
+        self._refresh_view_and_status()
+
+    def _on_remove_last_tab(self) -> None:
+        ids = self._selected_ids()
+        if not ids:
+            return
+        contour_id = self.state.selected_contour_id
+        if contour_id not in ids:
+            contour_id = ids[-1]
+        tabs = self.state.current_override(contour_id).tabs
+        if not tabs:
+            return
+        self.state.remove_tab(contour_id, len(tabs) - 1)
+        self._clear_selection_ui_state()
+        self._refresh_all(fit=False)
+
+    def _on_clear_tabs(self) -> None:
+        ids = self._selected_ids()
+        if not ids:
+            return
+        self.state.batch_clear_tabs(ids)
+        self._clear_selection_ui_state()
+        self._refresh_all(fit=False)
+
     def _on_view_selected(self, contour_id: str) -> None:
         self.state.select_contour(contour_id or None)
         self._clear_selection_ui_state()
@@ -1607,6 +1725,8 @@ class DxfWorkspace(QWidget):
         self._refresh_view_and_status()
 
     def _on_multi_select_toggled(self, checked: bool) -> None:
+        if checked and self.btn_place_tabs.isChecked():
+            self.btn_place_tabs.setChecked(False)
         self.view.set_multi_select(checked)
 
     def _on_anchor_dragged(self, contour_id: str, fraction: float) -> None:

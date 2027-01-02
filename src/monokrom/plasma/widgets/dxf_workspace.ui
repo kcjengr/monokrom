@@ -217,6 +217,38 @@ Select</string>
        </widget>
       </item>
       <item>
+       <widget class="QPushButton" name="btn_place_tabs">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+          <horstretch>0</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
+        </property>
+        <property name="minimumSize">
+         <size>
+          <width>110</width>
+          <height>40</height>
+         </size>
+        </property>
+        <property name="maximumSize">
+         <size>
+          <width>110</width>
+          <height>40</height>
+         </size>
+        </property>
+        <property name="toolTip">
+         <string>Place tabs: click a closed contour to add a tab; click a tab glyph to remove it; drag glyphs to move them</string>
+        </property>
+        <property name="text">
+         <string>Place
+Tabs</string>
+        </property>
+        <property name="checkable">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QLabel" name="status_label">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
@@ -895,6 +927,29 @@ Select</string>
                  </property>
                 </widget>
                </item>
+               <item row="12" column="0">
+                <widget class="QLabel" name="label_tab_width">
+                 <property name="text">
+                  <string>Tab width</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="12" column="1">
+                <widget class="QDoubleSpinBox" name="spin_tab_width">
+                 <property name="decimals">
+                  <number>3</number>
+                 </property>
+                 <property name="minimum">
+                  <double>0.000000000000000</double>
+                 </property>
+                 <property name="maximum">
+                  <double>100000.000000000000000</double>
+                 </property>
+                 <property name="singleStep">
+                  <double>0.500000000000000</double>
+                 </property>
+                </widget>
+               </item>
               </layout>
              </widget>
             </item>
@@ -1416,6 +1471,68 @@ Select</string>
                       <string>Use defaults</string>
                      </property>
                     </widget>
+                   </item>
+                  </layout>
+                 </widget>
+                 <widget class="QWidget" name="tab_tabs">
+                  <attribute name="title">
+                   <string>Tabs</string>
+                  </attribute>
+                  <layout class="QVBoxLayout" name="tabs_layout">
+                   <item>
+                    <widget class="QLabel" name="lbl_tabs_help">
+                     <property name="text">
+                      <string>Enable Place Tabs in the toolbar, then click any closed contour to add a tab. Click a tab glyph again to remove it, or drag a glyph along the contour to move it.</string>
+                     </property>
+                     <property name="wordWrap">
+                      <bool>true</bool>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QLabel" name="lbl_tabs_count">
+                     <property name="text">
+                      <string>0 tabs</string>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QCheckBox" name="chk_tabs_leads">
+                     <property name="toolTip">
+                      <string>Apply the contour Lead In/Out settings at all tab break edges, not just the primary start/end</string>
+                     </property>
+                     <property name="text">
+                      <string>Use leads at tab breaks</string>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QLabel" name="lbl_tab_width_info">
+                     <property name="text">
+                      <string>Tab width: 5 mm (change in Lead Defaults)</string>
+                     </property>
+                     <property name="wordWrap">
+                      <bool>true</bool>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <layout class="QHBoxLayout" name="tabs_buttons_layout">
+                     <item>
+                      <widget class="QPushButton" name="btn_remove_last_tab">
+                       <property name="text">
+                        <string>Remove last tab</string>
+                       </property>
+                      </widget>
+                     </item>
+                     <item>
+                      <widget class="QPushButton" name="btn_clear_tabs">
+                       <property name="text">
+                        <string>Clear tabs</string>
+                       </property>
+                      </widget>
+                     </item>
+                    </layout>
                    </item>
                   </layout>
                  </widget>

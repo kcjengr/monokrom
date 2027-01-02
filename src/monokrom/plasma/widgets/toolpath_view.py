@@ -27,7 +27,7 @@ from ..dxf.geometry import (
     point_tangent_at_fraction,
     primitive_start,
 )
-from ..dxf.model import DxfModel, Role, Toolpath, ToolpathCut
+from ..dxf.model import CutStyle, DxfModel, Role, Toolpath, ToolpathCut
 
 NOMINAL_COLOR = QColor("#4b4b4b")
 OUTER_COLOR = QColor("#f2f2f2")
@@ -42,6 +42,8 @@ KERF_BAND_ALPHA = 70
 SELECTED_KERF_BAND_ALPHA = 130
 ORIGIN_MARKER_COLOR = QColor("#ff4dd2")
 GAP_COLOR = QColor("#707070")
+TAB_COLOR = QColor("#ffd166")
+TAB_GAP_COLOR = QColor("#b38f2e")
 
 
 def _scene_point(p: Point) -> QPointF:
@@ -96,6 +98,9 @@ class ToolpathView(QGraphicsView):
     contourSelected = Signal(str)
     contourToggled = Signal(str)
     anchorDragged = Signal(str, float)
+    tabPlaced = Signal(str, float)
+    tabMoved = Signal(str, int, float)
+    tabRemoved = Signal(str, int)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -111,18 +116,26 @@ class ToolpathView(QGraphicsView):
         self._selected_id: Optional[str] = None
         self._selected_ids: set[str] = set()
         self._multi_select = False
+        self._place_tabs = False
         self._kerf_width = 0.0
         self._cut_items: dict[str, QGraphicsPathItem] = {}
         self._cut_map: dict[str, ToolpathCut] = {}
         self._kerf_items: dict[str, QGraphicsPathItem] = {}
         self._arrow_items: dict[str, list[QGraphicsPolygonItem]] = {}
         self._gap_items: dict[str, list[QGraphicsPathItem]] = {}
+        self._tab_bars: dict[tuple[str, int], QGraphicsPathItem] = {}
+        self._tab_handles: dict[tuple[str, int], QGraphicsEllipseItem] = {}
+        self._tab_centers: dict[tuple[str, int], Point] = {}
+        self._tab_widths: dict[tuple[str, int], float] = {}
         self._origin_marker: Optional[Point] = None
         self._origin_marker_items: list[QGraphicsItem] = []
         self._start_markers: dict[str, QGraphicsEllipseItem] = {}
         self._drag_contour_id: Optional[str] = None
         self._drag_marker: Optional[QGraphicsEllipseItem] = None
         self._drag_fraction: Optional[float] = None
+        self._drag_tab_contour_id: Optional[str] = None
+        self._drag_tab_index: Optional[int] = None
+        self._drag_tab_fraction: Optional[float] = None
         self._panning = False
         self._pan_last = None
         self._has_fitted = False
@@ -170,6 +183,14 @@ class ToolpathView(QGraphicsView):
 
     def set_multi_select(self, enabled: bool) -> None:
         self._multi_select = bool(enabled)
+
+    def set_tab_placement(self, enabled: bool) -> None:
+        self._place_tabs = bool(enabled)
+        self.setCursor(
+            Qt.CursorShape.CrossCursor
+            if self._place_tabs
+            else Qt.CursorShape.ArrowCursor
+        )
 
     def select_contour(self, contour_id: Optional[str]) -> None:
         self._apply_selection_style(
@@ -322,11 +343,18 @@ class ToolpathView(QGraphicsView):
         self._kerf_items.clear()
         self._arrow_items.clear()
         self._gap_items.clear()
+        self._tab_bars.clear()
+        self._tab_handles.clear()
+        self._tab_centers.clear()
+        self._tab_widths.clear()
         self._origin_marker_items.clear()
         self._start_markers.clear()
         self._drag_contour_id = None
         self._drag_marker = None
         self._drag_fraction = None
+        self._drag_tab_contour_id = None
+        self._drag_tab_index = None
+        self._drag_tab_fraction = None
 
         if self._model is not None:
             # Nominal source geometry as a dim dashed ghost.
@@ -369,9 +397,15 @@ class ToolpathView(QGraphicsView):
                 selected = contour_id in self._selected_ids
                 path = cut_paths[contour_id]
                 if cut.cut_gaps:
-                    gap_pen = QPen(GAP_COLOR)
+                    gap_pen = QPen(
+                        TAB_GAP_COLOR
+                        if cut.cut_style is CutStyle.TABS
+                        else GAP_COLOR
+                    )
                     gap_pen.setCosmetic(True)
-                    gap_pen.setWidth(1)
+                    gap_pen.setWidth(
+                        2 if cut.cut_style is CutStyle.TABS else 1
+                    )
                     gap_pen.setStyle(Qt.PenStyle.DashLine)
                     gaps: list[QGraphicsPathItem] = []
                     for gap in cut.cut_gaps:
@@ -409,7 +443,23 @@ class ToolpathView(QGraphicsView):
                     arrows.append(arrow)
                 self._arrow_items[contour_id] = arrows
 
-                for lead, color in ((cut.lead_in, LEAD_IN_COLOR), (cut.lead_out, LEAD_OUT_COLOR)):
+                leads_to_draw: list[tuple[object, QColor]] = []
+                if cut.run_leads:
+                    for lead_in, lead_out in cut.run_leads:
+                        if lead_in is not None:
+                            leads_to_draw.append(
+                                (lead_in, LEAD_IN_COLOR)
+                            )
+                        if lead_out is not None:
+                            leads_to_draw.append(
+                                (lead_out, LEAD_OUT_COLOR)
+                            )
+                else:
+                    leads_to_draw = [
+                        (cut.lead_in, LEAD_IN_COLOR),
+                        (cut.lead_out, LEAD_OUT_COLOR),
+                    ]
+                for lead, color in leads_to_draw:
                     if lead is not None and lead.segments:
                         lead_path = primitives_path(lead.segments)
                         lead_item = QGraphicsPathItem(lead_path)
@@ -433,6 +483,47 @@ class ToolpathView(QGraphicsView):
                             pierce.setZValue(4)
                             pierce.setData(0, ("pierce", contour_id))
                             scene.addItem(pierce)
+
+                if cut.tabs:
+                    tab_width = cut.tab_width if cut.tab_width > 0 else max(
+                        extent * 0.04, 1e-6
+                    )
+                    handle_radius = max(extent * 0.008, 1.5)
+                    for tab_index, fraction in enumerate(cut.tabs):
+                        point, tangent = point_tangent_at_fraction(
+                            cut.segments, fraction
+                        )
+                        bar_start = point - tangent * (tab_width / 2.0)
+                        bar_end = point + tangent * (tab_width / 2.0)
+                        bar_path = QPainterPath(_scene_point(bar_start))
+                        bar_path.lineTo(_scene_point(bar_end))
+                        bar = QGraphicsPathItem(bar_path)
+                        bar_pen = QPen(TAB_COLOR)
+                        bar_pen.setCosmetic(True)
+                        bar_pen.setWidth(6)
+                        bar_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+                        bar.setPen(bar_pen)
+                        bar.setZValue(12)
+                        scene.addItem(bar)
+                        handle = QGraphicsEllipseItem(
+                            -handle_radius,
+                            -handle_radius,
+                            2.0 * handle_radius,
+                            2.0 * handle_radius,
+                        )
+                        handle.setPos(_scene_point(point))
+                        handle.setBrush(QBrush(TAB_COLOR))
+                        handle.setPen(QPen(QColor("#3a2c00"), 1))
+                        handle.setZValue(13)
+                        handle.setCursor(
+                            Qt.CursorShape.PointingHandCursor
+                        )
+                        scene.addItem(handle)
+                        key = (contour_id, tab_index)
+                        self._tab_bars[key] = bar
+                        self._tab_handles[key] = handle
+                        self._tab_centers[key] = point
+                        self._tab_widths[key] = tab_width
 
                 # Cut order label at the start point.
                 start_point, _ = (
@@ -508,6 +599,41 @@ class ToolpathView(QGraphicsView):
                 best_id = contour_id
         return best_id
 
+    def _pick_tab(self, pos) -> Optional[tuple[str, int]]:
+        best_key: Optional[tuple[str, int]] = None
+        best_distance = 14.0
+        for key, point in self._tab_centers.items():
+            marker_pos = self.mapFromScene(_scene_point(point))
+            dist = (
+                (marker_pos.x() - pos.x()) ** 2
+                + (marker_pos.y() - pos.y()) ** 2
+            ) ** 0.5
+            if dist <= best_distance:
+                best_distance = dist
+                best_key = key
+        return best_key
+
+    def _update_tab_glyph(
+        self, contour_id: str, tab_index: int, fraction: float
+    ) -> None:
+        key = (contour_id, tab_index)
+        cut = self._cut_map.get(contour_id)
+        bar = self._tab_bars.get(key)
+        handle = self._tab_handles.get(key)
+        if cut is None or bar is None or handle is None:
+            return
+        point, tangent = point_tangent_at_fraction(
+            cut.segments, fraction
+        )
+        width = self._tab_widths.get(key, cut.tab_width)
+        bar_start = point - tangent * (width / 2.0)
+        bar_end = point + tangent * (width / 2.0)
+        bar_path = QPainterPath(_scene_point(bar_start))
+        bar_path.lineTo(_scene_point(bar_end))
+        bar.setPath(bar_path)
+        handle.setPos(_scene_point(point))
+        self._tab_centers[key] = point
+
     def _pick_contour(self, pos) -> Optional[str]:
         scene_pos = self.mapToScene(pos)
         model_pos = _model_point(scene_pos)
@@ -537,12 +663,43 @@ class ToolpathView(QGraphicsView):
             return
         if event.button() == Qt.MouseButton.LeftButton:
             pos = event.position().toPoint()
+            if self._place_tabs:
+                tab_key = self._pick_tab(pos)
+                if tab_key is not None:
+                    self.tabRemoved.emit(tab_key[0], tab_key[1])
+                    event.accept()
+                    return
+                contour_id = self._pick_contour(pos)
+                if contour_id is not None:
+                    cut = self._cut_map.get(contour_id)
+                    if cut is not None:
+                        model_pos = _model_point(self.mapToScene(pos))
+                        fraction, _ = nearest_point_on_path(
+                            cut.segments, model_pos
+                        )
+                        self.tabPlaced.emit(contour_id, fraction)
+                    event.accept()
+                    return
+                super().mousePressEvent(event)
+                return
             if self._multi_select:
                 contour_id = self._pick_marker(pos)
                 if contour_id is None:
                     contour_id = self._pick_contour(pos)
                 if contour_id is not None:
                     self.contourToggled.emit(contour_id)
+                    event.accept()
+                    return
+            tab_key = self._pick_tab(pos)
+            if tab_key is not None:
+                contour_id, tab_index = tab_key
+                cut = self._cut_map.get(contour_id)
+                if cut is not None and 0 <= tab_index < len(cut.tabs):
+                    self._drag_tab_contour_id = contour_id
+                    self._drag_tab_index = tab_index
+                    self._drag_tab_fraction = cut.tabs[tab_index]
+                    self._select_contour_item(contour_id)
+                    self.contourSelected.emit(contour_id)
                     event.accept()
                     return
             marker_id = self._pick_marker(pos)
@@ -576,6 +733,23 @@ class ToolpathView(QGraphicsView):
             )
             event.accept()
             return
+        if self._drag_tab_contour_id is not None:
+            cut = self._cut_map.get(self._drag_tab_contour_id)
+            if (
+                cut is not None
+                and self._drag_tab_index is not None
+            ):
+                scene_pos = self.mapToScene(event.position().toPoint())
+                model_pos = _model_point(scene_pos)
+                fraction, _ = nearest_point_on_path(cut.segments, model_pos)
+                self._drag_tab_fraction = fraction
+                self._update_tab_glyph(
+                    self._drag_tab_contour_id,
+                    self._drag_tab_index,
+                    fraction,
+                )
+                event.accept()
+                return
         if self._drag_contour_id is not None and self._drag_marker is not None:
             cut = self._cut_map.get(self._drag_contour_id)
             if cut is not None:
@@ -595,6 +769,24 @@ class ToolpathView(QGraphicsView):
         ):
             self._panning = False
             self._pan_last = None
+            event.accept()
+            return
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and self._drag_tab_contour_id is not None
+        ):
+            contour_id = self._drag_tab_contour_id
+            tab_index = self._drag_tab_index
+            fraction = self._drag_tab_fraction
+            self._drag_tab_contour_id = None
+            self._drag_tab_index = None
+            self._drag_tab_fraction = None
+            if (
+                contour_id is not None
+                and tab_index is not None
+                and fraction is not None
+            ):
+                self.tabMoved.emit(contour_id, tab_index, fraction)
             event.accept()
             return
         if (
