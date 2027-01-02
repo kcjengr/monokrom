@@ -352,6 +352,29 @@ def test_state_perforate_too_short_disables_cut_with_warning(tmp_path):
     assert "M3 $0 S1" not in "".join(state.generate_lines())
 
 
+def test_state_default_perforate_converts_20mm_for_inch(tmp_path):
+    path = tmp_path / "inch.dxf"
+    doc = ezdxf.new("R2010")
+    doc.header["$INSUNITS"] = 1
+    doc.modelspace().add_line((0, 0), (4, 0), dxfattribs={"layer": "CUT"})
+    doc.saveas(path)
+    state = DxfWorkspaceState(presets_path=tmp_path / "presets.json")
+    state.load_file(
+        str(path),
+        metric=False,
+        process=ProcessSnapshot(metric=False, kerf=0.06),
+    )
+    contour_id = state.model.contours[0].id
+    defaults = state.default_perforate_settings(contour_id)
+    assert defaults is not None
+    expected_cut = 20.0 / 25.4
+    assert defaults.cut_size == pytest.approx(expected_cut)
+    assert defaults.cut_count == default_cut_count(
+        4.0, expected_cut, PerforatePlacement.CENTER
+    )
+    assert defaults.placement is PerforatePlacement.CENTER
+
+
 def test_state_closed_contour_has_no_perforate_default(tmp_path):
     path = tmp_path / "closed.dxf"
     doc = ezdxf.new("R2010")
