@@ -94,6 +94,7 @@ def multi_primitives_path(run_lists) -> QPainterPath:
 
 class ToolpathView(QGraphicsView):
     contourSelected = Signal(str)
+    contourToggled = Signal(str)
     anchorDragged = Signal(str, float)
 
     def __init__(self, parent=None) -> None:
@@ -108,6 +109,8 @@ class ToolpathView(QGraphicsView):
         self._toolpath: Optional[Toolpath] = None
         self._model: Optional[DxfModel] = None
         self._selected_id: Optional[str] = None
+        self._selected_ids: set[str] = set()
+        self._multi_select = False
         self._kerf_width = 0.0
         self._cut_items: dict[str, QGraphicsPathItem] = {}
         self._cut_map: dict[str, ToolpathCut] = {}
@@ -135,10 +138,18 @@ class ToolpathView(QGraphicsView):
         fit: bool = False,
         kerf_width: float = 0.0,
         origin_marker: Optional[Point] = None,
+        selected_ids: Optional[list[str]] = None,
     ) -> None:
         self._model = model
         self._toolpath = toolpath
-        self._selected_id = selected_id
+        if selected_ids is not None:
+            self._selected_ids = set(selected_ids)
+            self._selected_id = selected_id or (
+                selected_ids[-1] if selected_ids else None
+            )
+        else:
+            self._selected_id = selected_id
+            self._selected_ids = {selected_id} if selected_id else set()
         self._kerf_width = max(0.0, float(kerf_width))
         self._origin_marker = origin_marker
         self._rebuild_scene()
@@ -154,10 +165,21 @@ class ToolpathView(QGraphicsView):
         self._model = None
         self._toolpath = None
         self._selected_id = None
+        self._selected_ids = set()
         self._rebuild_scene()
 
+    def set_multi_select(self, enabled: bool) -> None:
+        self._multi_select = bool(enabled)
+
     def select_contour(self, contour_id: Optional[str]) -> None:
-        self._apply_selection_style(contour_id)
+        self._apply_selection_style(
+            [contour_id] if contour_id is not None else [], contour_id
+        )
+
+    def select_contours(
+        self, contour_ids, primary: Optional[str] = None
+    ) -> None:
+        self._apply_selection_style(list(contour_ids), primary)
 
     def fit_contents(self) -> None:
         rect = self.scene().itemsBoundingRect()
@@ -187,6 +209,7 @@ class ToolpathView(QGraphicsView):
 
     # -- Scene construction ---------------------------------------------------
 
+
     @staticmethod
     def _role_color(cut: Optional[ToolpathCut]) -> QColor:
         if cut is not None and cut.role is Role.HOLE:
@@ -214,10 +237,15 @@ class ToolpathView(QGraphicsView):
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         return pen
 
-    def _apply_selection_style(self, contour_id: Optional[str]) -> None:
-        self._selected_id = contour_id
+    def _apply_selection_style(
+        self, contour_ids, primary: Optional[str] = None
+    ) -> None:
+        self._selected_ids = set(contour_ids)
+        self._selected_id = primary or (
+            list(self._selected_ids)[-1] if self._selected_ids else None
+        )
         for cid, item in self._cut_items.items():
-            selected = cid == contour_id
+            selected = cid in self._selected_ids
             item.setPen(self._pen_for_contour(cid, selected=selected))
             band = self._kerf_items.get(cid)
             if band is not None:
@@ -338,7 +366,7 @@ class ToolpathView(QGraphicsView):
 
             for cut in self._toolpath.cuts:
                 contour_id = cut.contour_id
-                selected = contour_id == self._selected_id
+                selected = contour_id in self._selected_ids
                 path = cut_paths[contour_id]
                 if cut.cut_gaps:
                     gap_pen = QPen(GAP_COLOR)
@@ -499,7 +527,7 @@ class ToolpathView(QGraphicsView):
         return best_id
 
     def _select_contour_item(self, contour_id: str) -> None:
-        self._apply_selection_style(contour_id)
+        self._apply_selection_style([contour_id], contour_id)
 
     def mousePressEvent(self, event) -> None:
         if event.button() in (Qt.MouseButton.MiddleButton, Qt.MouseButton.RightButton):
@@ -509,6 +537,14 @@ class ToolpathView(QGraphicsView):
             return
         if event.button() == Qt.MouseButton.LeftButton:
             pos = event.position().toPoint()
+            if self._multi_select:
+                contour_id = self._pick_marker(pos)
+                if contour_id is None:
+                    contour_id = self._pick_contour(pos)
+                if contour_id is not None:
+                    self.contourToggled.emit(contour_id)
+                    event.accept()
+                    return
             marker_id = self._pick_marker(pos)
             if marker_id is not None:
                 cut = self._cut_map[marker_id]

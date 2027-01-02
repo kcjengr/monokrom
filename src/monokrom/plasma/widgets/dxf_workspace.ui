@@ -31,7 +31,7 @@
        <height>80</height>
       </size>
      </property>
-     <layout class="QHBoxLayout" name="horizontalLayout" stretch="1,1,1,1,1,1,0">
+     <layout class="QHBoxLayout" name="horizontalLayout" stretch="1,1,1,1,1,1,1,0">
       <item>
        <widget class="QPushButton" name="btn_open">
         <property name="sizePolicy">
@@ -181,6 +181,38 @@ G-Code</string>
         </property>
         <property name="text">
          <string>Redo</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="btn_multi_select">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+          <horstretch>0</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
+        </property>
+        <property name="minimumSize">
+         <size>
+          <width>120</width>
+          <height>40</height>
+         </size>
+        </property>
+        <property name="maximumSize">
+         <size>
+          <width>120</width>
+          <height>40</height>
+         </size>
+        </property>
+        <property name="toolTip">
+         <string>Toggle multi-contour selection</string>
+        </property>
+        <property name="text">
+         <string>Multi
+Select</string>
+        </property>
+        <property name="checkable">
+         <bool>true</bool>
         </property>
        </widget>
       </item>

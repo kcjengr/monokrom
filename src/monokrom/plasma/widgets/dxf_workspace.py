@@ -216,7 +216,9 @@ class DxfWorkspace(QWidget):
         self.btn_reset_leads.clicked.connect(self._reset_leads)
         self.btn_undo.clicked.connect(self._undo)
         self.btn_redo.clicked.connect(self._redo)
+        self.btn_multi_select.toggled.connect(self._on_multi_select_toggled)
         self.view.contourSelected.connect(self._on_view_selected)
+        self.view.contourToggled.connect(self._on_view_toggled)
         self.view.anchorDragged.connect(self._on_anchor_dragged)
         self.warning_list.itemClicked.connect(self._on_warning_clicked)
         self.chk_ignore_contour.toggled.connect(self._on_contour_override_changed)
@@ -275,6 +277,7 @@ class DxfWorkspace(QWidget):
                 fit=fit,
                 kerf_width=self.state.process.kerf,
                 origin_marker=self.state.origin_marker,
+                selected_ids=self.state.selected_contour_ids,
             )
         finally:
             self._updating = False
@@ -293,6 +296,7 @@ class DxfWorkspace(QWidget):
                 fit=False,
                 kerf_width=self.state.process.kerf,
                 origin_marker=self.state.origin_marker,
+                selected_ids=self.state.selected_contour_ids,
             )
         finally:
             self._updating = False
@@ -780,6 +784,13 @@ class DxfWorkspace(QWidget):
             self._refresh_selected()
         finally:
             self._updating = False
+
+    def _on_view_toggled(self, contour_id: str) -> None:
+        self.state.toggle_contour_selection(contour_id)
+        self._refresh_view_and_status()
+
+    def _on_multi_select_toggled(self, checked: bool) -> None:
+        self.view.set_multi_select(checked)
 
     def _on_anchor_dragged(self, contour_id: str, fraction: float) -> None:
         self.state.set_anchor(contour_id, fraction)

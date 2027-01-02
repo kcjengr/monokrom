@@ -199,6 +199,46 @@ def test_toolpath_view_draws_kerf_band_and_direction_arrows(
     assert arrows[0].rotation() == pytest.approx(-45.0, abs=1.0)
 
 
+def test_dxf_multiselect_toggle_and_click_selection(vcp, machine_on, tmp_path):
+    path = _write_dxf(tmp_path / "selectmulti.dxf")
+    workspace = vcp.dxf_workspace
+    vcp.mainTabWidget.setCurrentWidget(vcp.tab_dxf)
+    process_events(0.05)
+    workspace._load_dxf(str(path))
+    process_events(0.1)
+
+    cuts = workspace.state.toolpath.cuts
+    hole = next(c for c in cuts if c.role.value == "hole")
+    outer = next(c for c in cuts if c.role.value == "outer")
+
+    workspace.btn_multi_select.setChecked(True)
+    process_events(0.05)
+    _click_contour(workspace, hole.contour_id)
+    process_events(0.1)
+    _click_contour(workspace, outer.contour_id)
+    process_events(0.1)
+    assert workspace.state.selected_contour_ids == [
+        hole.contour_id,
+        outer.contour_id,
+    ]
+    assert workspace.view._selected_ids == {
+        hole.contour_id,
+        outer.contour_id,
+    }
+
+    _click_contour(workspace, hole.contour_id)
+    process_events(0.1)
+    assert workspace.state.selected_contour_ids == [outer.contour_id]
+    assert workspace.state.selected_contour_id == outer.contour_id
+
+    workspace.btn_multi_select.setChecked(False)
+    process_events(0.05)
+    _click_contour(workspace, hole.contour_id)
+    process_events(0.1)
+    assert workspace.state.selected_contour_ids == [hole.contour_id]
+    assert workspace.view._selected_ids == {hole.contour_id}
+
+
 def test_dxf_selected_contour_cut_style_perforate(vcp, machine_on, tmp_path):
     path = _write_dxf(tmp_path / "cutstyle.dxf")
     workspace = vcp.dxf_workspace

@@ -78,6 +78,7 @@ class DxfWorkspaceState:
         self.sidecar_warnings: list[str] = []
         self.sidecar_error: Optional[str] = None
         self.selected_contour_id: Optional[str] = None
+        self.selected_contour_ids: list[str] = []
         self.presets_path = presets_path
         self.presets = Presets()
         self._undo_stack: list[tuple] = []
@@ -136,6 +137,7 @@ class DxfWorkspaceState:
         self._undo_stack.clear()
         self._redo_stack.clear()
         self.selected_contour_id = None
+        self.selected_contour_ids = []
         self.sidecar_warnings = list(self._preset_warnings)
         self.sidecar_error = None
 
@@ -621,5 +623,90 @@ class DxfWorkspaceState:
         self._persist()
         self._save_presets()
 
-    def select_contour(self, contour_id: Optional[str]) -> None:
-        self.selected_contour_id = contour_id
+    def batch_update_overrides(self, contour_ids, mutator) -> None:
+        if self.model is None:
+            return
+        ids = [cid for cid in contour_ids if self.contour(cid) is not None]
+        if not ids:
+            return
+        self._push_undo()
+        for contour_id in ids:
+            override = copy.deepcopy(self.current_override(contour_id))
+            mutator(override)
+            if override.is_empty():
+                self.overrides.pop(contour_id, None)
+            else:
+                self.overrides[contour_id] = override
+        self.regenerate()
+        self._persist()
+
+    def batch_set_ignored(self, contour_ids, ignored: bool = True) -> None:
+        def mutate(override: ContourOverride) -> None:
+            override.ignored = bool(ignored)
+
+        self.batch_update_overrides(contour_ids, mutate)
+
+    def batch_reverse(self, contour_ids) -> None:
+        def mutate(override: ContourOverride) -> None:
+            override.reversed = not override.reversed
+
+        self.batch_update_overrides(contour_ids, mutate)
+
+    def batch_flip_roles(self, contour_ids) -> None:
+        roles: dict[str, Role] = {}
+        for contour_id in contour_ids:
+            contour = self.contour(contour_id)
+            if contour is None or not contour.closed:
+                continue
+            current = self.current_override(contour_id).role or contour.role
+            roles[contour_id] = (
+                Role.HOLE if current is Role.OUTER else Role.OUTER
+            )
+
+        if not roles:
+            return
+        self._push_undo()
+        for contour_id, role in roles.items():
+            override = copy.deepcopy(self.current_override(contour_id))
+            override.role = role
+            self.overrides[contour_id] = override
+        self.regenerate()
+        self._persist()
+
+    def batch_reset(self, contour_ids) -> None:
+        if self.model is None:
+            return
+        ids = [cid for cid in contour_ids if self.contour(cid) is not None]
+        if not ids:
+            return
+        self._push_undo()
+        for contour_id in ids:
+            self.overrides.pop(contour_id, None)
+        self.regenerate()
+        self._persist()
+
+    def select_contour(
+        self, contour_id: Optional[str], additive: bool = False
+    ) -> None:
+        if contour_id is None:
+            self.selected_contour_id = None
+            self.selected_contour_ids = []
+            return
+        if additive:
+            if contour_id in self.selected_contour_ids:
+                self.selected_contour_ids.remove(contour_id)
+                if self.selected_contour_id == contour_id:
+                    self.selected_contour_id = (
+                        self.selected_contour_ids[-1]
+                        if self.selected_contour_ids
+                        else None
+                    )
+            else:
+                self.selected_contour_ids.append(contour_id)
+                self.selected_contour_id = contour_id
+        else:
+            self.selected_contour_ids = [contour_id]
+            self.selected_contour_id = contour_id
+
+    def toggle_contour_selection(self, contour_id: str) -> None:
+        self.select_contour(contour_id, additive=True)
