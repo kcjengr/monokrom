@@ -31,7 +31,7 @@
        <height>80</height>
       </size>
      </property>
-     <layout class="QHBoxLayout" name="horizontalLayout" stretch="1,1,1,1,1,1,1,0">
+     <layout class="QHBoxLayout" name="horizontalLayout" stretch="1,1,1,1,1,1,1,1,0">
       <item>
        <widget class="QPushButton" name="btn_open">
         <property name="sizePolicy">
