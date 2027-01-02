@@ -283,6 +283,24 @@ def test_dxf_multiselect_mixed_apply_and_perforate_skip(
     assert workspace.state.current_override(
         outer.contour_id
     ).lead_in is None
+
+    # A common-value edit applies immediately without dropping staged fields.
+    out_combo = workspace.cmb_override_out_enabled
+    out_combo.setCurrentIndex(out_combo.findData(False))
+    process_events(0.1)
+    assert workspace.state.current_override(
+        hole.contour_id
+    ).lead_out.enabled is False
+    assert workspace.state.current_override(
+        outer.contour_id
+    ).lead_out.enabled is False
+    assert workspace.state.current_override(
+        hole.contour_id
+    ).lead_in.length == pytest.approx(5.0)
+    assert workspace.state.current_override(outer.contour_id).lead_in is None
+    assert "in_length" in workspace._staged_fields
+    assert workspace.btn_apply_selected.isEnabled()
+
     workspace.btn_apply_selected.click()
     process_events(0.1)
     assert workspace.state.current_override(
@@ -291,15 +309,21 @@ def test_dxf_multiselect_mixed_apply_and_perforate_skip(
     assert workspace.state.current_override(
         outer.contour_id
     ).lead_in.length == pytest.approx(6.0)
+    assert workspace.state.current_override(
+        hole.contour_id
+    ).lead_out.enabled is False
     assert not workspace.btn_apply_selected.isEnabled()
 
-    # One undo step reverts the batch edit.
+    # One undo step reverts the Apply batch edit.
     workspace.btn_undo.click()
     process_events(0.1)
     assert workspace.state.current_override(
         hole.contour_id
     ).lead_in.length == pytest.approx(5.0)
     assert workspace.state.current_override(outer.contour_id).lead_in is None
+    assert workspace.state.current_override(
+        hole.contour_id
+    ).lead_out.enabled is False
 
     # Mixed open/closed selection with Perforate skips closed contours.
     _click_contour(workspace, hole.contour_id)  # deselect hole
@@ -409,6 +433,128 @@ def test_dxf_selected_contour_cut_style_perforate(vcp, machine_on, tmp_path):
     process_events(0.1)
     perf_index = combo.findData(CutStyle.PERFORATE.value)
     assert not combo.model().item(perf_index).isEnabled()
+
+
+def test_dxf_layer_defaults_ui_perforate_leads_and_inherit(
+    vcp, machine_on, tmp_path
+):
+    path = _write_dxf(tmp_path / "layerdefaults.dxf")
+    workspace = vcp.dxf_workspace
+    vcp.mainTabWidget.setCurrentWidget(vcp.tab_dxf)
+    process_events(0.05)
+    workspace._load_dxf(str(path))
+    process_events(0.1)
+
+    assert not workspace.layer_defaults_group.isEnabled()
+    slit_row = _layer_row(workspace, "SLIT")
+    workspace.layer_table.selectRow(slit_row)
+    process_events(0.1)
+    assert workspace.layer_defaults_group.isEnabled()
+    assert "SLIT" in workspace.lbl_layer_defaults_target.text()
+
+    # Lead In override fields are stored on the layer default.
+    assert not workspace.spin_layer_in_length.isEnabled()
+    workspace.chk_layer_in_use_length.setChecked(True)
+    process_events(0.05)
+    assert workspace.spin_layer_in_length.isEnabled()
+    workspace.spin_layer_in_length.setValue(12.0)
+    process_events(0.1)
+    layer_defaults = workspace.state.layer_defaults["SLIT"]
+    assert layer_defaults.lead_in is not None
+    assert layer_defaults.lead_in.length == pytest.approx(12.0)
+    slit_cut = next(
+        c for c in workspace.state.toolpath.cuts if c.role.value == "open"
+    )
+    lead = slit_cut.lead_in
+    assert lead is not None and lead.segments
+    seg = lead.segments[0]
+    length = ((seg.end.x - seg.start.x) ** 2 + (seg.end.y - seg.start.y) ** 2) ** 0.5
+    assert length == pytest.approx(12.0)
+
+    # Undo reverts the layer lead changes one edit at a time.
+    workspace.btn_undo.click()
+    process_events(0.1)
+    assert workspace.state.layer_defaults["SLIT"].lead_in.length == pytest.approx(4.0)
+    assert workspace.chk_layer_in_use_length.isChecked()
+    assert workspace.spin_layer_in_length.isEnabled()
+    workspace.btn_undo.click()
+    process_events(0.1)
+    assert workspace.state.layer_defaults["SLIT"].lead_in is None
+    assert not workspace.chk_layer_in_use_length.isChecked()
+    assert not workspace.spin_layer_in_length.isEnabled()
+
+    # Perforate layer default stores cut size + placement and auto-counts.
+    combo = workspace.cmb_layer_cut_style
+    combo.setCurrentIndex(combo.findData(CutStyle.PERFORATE.value))
+    process_events(0.1)
+    assert workspace.layer_cut_style_stack.currentIndex() == 1
+    workspace.spin_layer_perforate_cut_size.setValue(25.0)
+    placement_combo = workspace.cmb_layer_perforate_placement
+    placement_combo.setCurrentIndex(
+        placement_combo.findData("ends")
+    )
+    process_events(0.1)
+    cut_style = workspace.state.layer_defaults["SLIT"].cut_style
+    assert cut_style is not None and cut_style.style is CutStyle.PERFORATE
+    assert cut_style.perforate.cut_size == pytest.approx(25.0)
+    assert cut_style.perforate.cut_count == 0
+    assert cut_style.perforate.placement.value == "ends"
+    slit_cut = next(
+        c for c in workspace.state.toolpath.cuts if c.role.value == "open"
+    )
+    assert slit_cut.cut_style is CutStyle.PERFORATE
+    assert slit_cut.contour_id in workspace.state.perforation_layouts
+    assert workspace.state.perforation_layouts[
+        slit_cut.contour_id
+    ].count == slit_cut.perforate_count
+    assert len(workspace.view._gap_items[slit_cut.contour_id]) >= 2
+
+    # An explicit per-contour Normal overrides the layer Perforate default.
+    _click_contour(workspace, slit_cut.contour_id)
+    process_events(0.1)
+    contour_combo = workspace.cmb_cut_style
+    contour_combo.setCurrentIndex(
+        contour_combo.findData(CutStyle.NORMAL.value)
+    )
+    process_events(0.1)
+    assert workspace.state.current_override(
+        slit_cut.contour_id
+    ).cut_style.style is CutStyle.NORMAL
+    assert next(
+        c for c in workspace.state.toolpath.cuts if c.contour_id == slit_cut.contour_id
+    ).cut_style is CutStyle.NORMAL
+    assert workspace.state.layer_defaults["SLIT"].cut_style.style is CutStyle.PERFORATE
+    workspace.btn_reset_contour.click()
+    process_events(0.1)
+    assert next(
+        c for c in workspace.state.toolpath.cuts if c.contour_id == slit_cut.contour_id
+    ).cut_style is CutStyle.PERFORATE
+
+    # "Use global default" resets the layer cut style to inherit.
+    workspace.layer_table.selectRow(slit_row)
+    process_events(0.05)
+    combo.setCurrentIndex(combo.findData(None))
+    process_events(0.1)
+    assert workspace.state.layer_defaults["SLIT"].cut_style is None
+    assert workspace.layer_cut_style_stack.currentIndex() == 0
+    assert next(
+        c for c in workspace.state.toolpath.cuts if c.contour_id == slit_cut.contour_id
+    ).cut_style is CutStyle.NORMAL
+
+    # Perforate on a closed-contour layer warns and keeps normal cuts.
+    cut_row = _layer_row(workspace, "CUT")
+    workspace.layer_table.selectRow(cut_row)
+    process_events(0.05)
+    combo.setCurrentIndex(combo.findData(CutStyle.PERFORATE.value))
+    process_events(0.1)
+    warnings = [
+        workspace.warning_list.item(i).text()
+        for i in range(workspace.warning_list.count())
+    ]
+    assert any("Perforation applies only to open contours" in m for m in warnings)
+    for cut in workspace.state.toolpath.cuts:
+        if cut.role.value in ("outer", "hole"):
+            assert cut.cut_style is CutStyle.NORMAL
 
 
 def test_dxf_layer_no_kerf_checkbox(vcp, machine_on, tmp_path):

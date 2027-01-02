@@ -336,6 +336,295 @@ Select</string>
                  </column>
                 </widget>
                </item>
+               <item>
+                <widget class="QGroupBox" name="layer_defaults_group">
+                 <property name="enabled">
+                  <bool>false</bool>
+                 </property>
+                 <property name="title">
+                  <string>Layer Defaults</string>
+                 </property>
+                 <layout class="QVBoxLayout" name="layer_defaults_layout">
+                  <item>
+                   <widget class="QLabel" name="lbl_layer_defaults_target">
+                    <property name="text">
+                     <string>Select a layer row to edit its defaults</string>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item>
+                   <widget class="MkTabWidget" name="layer_defaults_tabs">
+                    <property name="currentIndex">
+                     <number>0</number>
+                    </property>
+                    <widget class="QWidget" name="tab_layer_lead_in">
+                     <attribute name="title">
+                      <string>Lead In</string>
+                     </attribute>
+                     <layout class="QVBoxLayout" name="layer_lead_in_layout">
+                      <item>
+                       <layout class="QFormLayout" name="layer_lead_in_form">
+                        <item row="0" column="0"><widget class="QLabel" name="lbl_layer_in_enabled"><property name="text"><string>Enabled</string></property></widget></item>
+                <item row="0" column="1"><widget class="QComboBox" name="cmb_layer_in_enabled"/></item>
+               <item row="1" column="0"><widget class="QLabel" name="lbl_layer_in_type"><property name="text"><string>Type</string></property></widget></item>
+                <item row="1" column="1"><widget class="QComboBox" name="cmb_layer_in_type"/></item>
+               <item row="2" column="0"><widget class="QCheckBox" name="chk_layer_in_use_length"><property name="text"><string>Override length</string></property></widget></item>
+                <item row="2" column="1"><widget class="QDoubleSpinBox" name="spin_layer_in_length">
+                 <property name="decimals">
+                  <number>3</number>
+                 </property>
+                 <property name="maximum">
+                  <double>10000.000000000000000</double>
+                 </property>
+                 <property name="singleStep">
+                  <double>0.500000000000000</double>
+                 </property>
+                </widget></item>
+               <item row="3" column="0"><widget class="QCheckBox" name="chk_layer_in_use_radius"><property name="text"><string>Override radius</string></property></widget></item>
+                <item row="3" column="1"><widget class="QDoubleSpinBox" name="spin_layer_in_radius">
+                 <property name="decimals">
+                  <number>3</number>
+                 </property>
+                 <property name="maximum">
+                  <double>10000.000000000000000</double>
+                 </property>
+                 <property name="singleStep">
+                  <double>0.500000000000000</double>
+                 </property>
+                </widget></item>
+               <item row="4" column="0"><widget class="QCheckBox" name="chk_layer_in_use_angle"><property name="text"><string>Override angle</string></property></widget></item>
+                <item row="4" column="1"><widget class="QDoubleSpinBox" name="spin_layer_in_angle">
+                 <property name="decimals">
+                  <number>3</number>
+                 </property>
+                 <property name="maximum">
+                  <double>180.000000000000000</double>
+                 </property>
+                 <property name="singleStep">
+                  <double>0.500000000000000</double>
+                 </property>
+                </widget></item>
+               <item row="5" column="0"><widget class="QCheckBox" name="chk_layer_in_use_sweep"><property name="text"><string>Override sweep</string></property></widget></item>
+                <item row="5" column="1"><widget class="QDoubleSpinBox" name="spin_layer_in_sweep">
+                 <property name="decimals">
+                  <number>3</number>
+                 </property>
+                 <property name="maximum">
+                  <double>360.000000000000000</double>
+                 </property>
+                 <property name="singleStep">
+                  <double>0.500000000000000</double>
+                 </property>
+                </widget></item>
+                       </layout>
+                      </item>
+                      <item>
+                       <widget class="QLabel" name="lbl_layer_lead_in_note">
+                        <property name="text">
+                         <string>Unset fields inherit the global lead defaults.</string>
+                        </property>
+                        <property name="wordWrap">
+                         <bool>true</bool>
+                        </property>
+                       </widget>
+                      </item>
+                     </layout>
+                    </widget>
+                    <widget class="QWidget" name="tab_layer_lead_out">
+                     <attribute name="title">
+                      <string>Lead Out</string>
+                     </attribute>
+                     <layout class="QVBoxLayout" name="layer_lead_out_layout">
+                      <item>
+                       <layout class="QFormLayout" name="layer_lead_out_form">
+                        <item row="0" column="0"><widget class="QLabel" name="lbl_layer_out_enabled"><property name="text"><string>Enabled</string></property></widget></item>
+                <item row="0" column="1"><widget class="QComboBox" name="cmb_layer_out_enabled"/></item>
+               <item row="1" column="0"><widget class="QLabel" name="lbl_layer_out_type"><property name="text"><string>Type</string></property></widget></item>
+                <item row="1" column="1"><widget class="QComboBox" name="cmb_layer_out_type"/></item>
+               <item row="2" column="0"><widget class="QCheckBox" name="chk_layer_out_use_length"><property name="text"><string>Override length</string></property></widget></item>
+                <item row="2" column="1"><widget class="QDoubleSpinBox" name="spin_layer_out_length">
+                 <property name="decimals">
+                  <number>3</number>
+                 </property>
+                 <property name="maximum">
+                  <double>10000.000000000000000</double>
+                 </property>
+                 <property name="singleStep">
+                  <double>0.500000000000000</double>
+                 </property>
+                </widget></item>
+               <item row="3" column="0"><widget class="QCheckBox" name="chk_layer_out_use_radius"><property name="text"><string>Override radius</string></property></widget></item>
+                <item row="3" column="1"><widget class="QDoubleSpinBox" name="spin_layer_out_radius">
+                 <property name="decimals">
+                  <number>3</number>
+                 </property>
+                 <property name="maximum">
+                  <double>10000.000000000000000</double>
+                 </property>
+                 <property name="singleStep">
+                  <double>0.500000000000000</double>
+                 </property>
+                </widget></item>
+               <item row="4" column="0"><widget class="QCheckBox" name="chk_layer_out_use_sweep"><property name="text"><string>Override sweep</string></property></widget></item>
+                <item row="4" column="1"><widget class="QDoubleSpinBox" name="spin_layer_out_sweep">
+                 <property name="decimals">
+                  <number>3</number>
+                 </property>
+                 <property name="maximum">
+                  <double>360.000000000000000</double>
+                 </property>
+                 <property name="singleStep">
+                  <double>0.500000000000000</double>
+                 </property>
+                </widget></item>
+                       </layout>
+                      </item>
+                      <item>
+                       <widget class="QLabel" name="lbl_layer_lead_out_note">
+                        <property name="text">
+                         <string>Unset fields inherit the global lead defaults.</string>
+                        </property>
+                        <property name="wordWrap">
+                         <bool>true</bool>
+                        </property>
+                       </widget>
+                      </item>
+                     </layout>
+                    </widget>
+                    <widget class="QWidget" name="tab_layer_cut_style">
+                     <attribute name="title">
+                      <string>Cut Style</string>
+                     </attribute>
+                     <layout class="QVBoxLayout" name="layer_cut_style_layout">
+                      <item>
+                       <layout class="QFormLayout" name="layer_cut_style_form">
+                        <item row="0" column="0">
+                         <widget class="QLabel" name="lbl_layer_cut_style">
+                          <property name="text">
+                           <string>Cut Style</string>
+                          </property>
+                         </widget>
+                        </item>
+                        <item row="0" column="1">
+                         <widget class="QComboBox" name="cmb_layer_cut_style"/>
+                        </item>
+                       </layout>
+                      </item>
+                      <item>
+                       <widget class="QStackedWidget" name="layer_cut_style_stack">
+                        <property name="currentIndex">
+                         <number>0</number>
+                        </property>
+                        <widget class="QWidget" name="page_layer_normal">
+                         <layout class="QVBoxLayout" name="layer_normal_layout">
+                          <item>
+                           <widget class="QLabel" name="lbl_layer_normal">
+                            <property name="text">
+                             <string>Normal contoured cut.</string>
+                            </property>
+                            <property name="wordWrap">
+                             <bool>true</bool>
+                            </property>
+                           </widget>
+                          </item>
+                         </layout>
+                        </widget>
+                        <widget class="QWidget" name="page_layer_perforate">
+                         <layout class="QVBoxLayout" name="layer_perforate_layout">
+                          <item>
+                           <widget class="QGroupBox" name="layer_perforate_group">
+                            <property name="title">
+                             <string>Perforate</string>
+                            </property>
+                            <layout class="QFormLayout" name="layer_perforate_form">
+                             <item row="0" column="0">
+                              <widget class="QLabel" name="lbl_layer_perforate_cut_size">
+                               <property name="text">
+                                <string>Cut Size</string>
+                               </property>
+                              </widget>
+                             </item>
+                             <item row="0" column="1">
+                              <widget class="QDoubleSpinBox" name="spin_layer_perforate_cut_size">
+                               <property name="decimals">
+                                <number>3</number>
+                               </property>
+                               <property name="minimum">
+                                <double>0.000000000000000</double>
+                               </property>
+                               <property name="maximum">
+                                <double>100000.000000000000000</double>
+                               </property>
+                               <property name="singleStep">
+                                <double>0.500000000000000</double>
+                               </property>
+                              </widget>
+                             </item>
+                             <item row="1" column="0">
+                              <widget class="QLabel" name="lbl_layer_perforate_count">
+                               <property name="text">
+                                <string>Cut Count</string>
+                               </property>
+                              </widget>
+                             </item>
+                             <item row="1" column="1">
+                              <widget class="QLabel" name="lbl_layer_perforate_count_value">
+                               <property name="text">
+                                <string>Auto per contour</string>
+                               </property>
+                              </widget>
+                             </item>
+                             <item row="2" column="0">
+                              <widget class="QLabel" name="lbl_layer_perforate_placement">
+                               <property name="text">
+                                <string>Placement</string>
+                               </property>
+                              </widget>
+                             </item>
+                             <item row="2" column="1">
+                              <widget class="QComboBox" name="cmb_layer_perforate_placement"/>
+                             </item>
+                            </layout>
+                           </widget>
+                          </item>
+                          <item>
+                           <widget class="QLabel" name="lbl_layer_perforate_note">
+                            <property name="text">
+                             <string>Perforation applies to open contours only. Cut count is calculated per contour.</string>
+                            </property>
+                            <property name="wordWrap">
+                             <bool>true</bool>
+                            </property>
+                           </widget>
+                          </item>
+                         </layout>
+                        </widget>
+                        <widget class="QWidget" name="page_layer_tabs">
+                         <layout class="QVBoxLayout" name="layer_tabs_layout">
+                          <item>
+                           <widget class="QLabel" name="lbl_layer_tabs">
+                            <property name="text">
+                             <string>Tabs cut style is not implemented yet.</string>
+                            </property>
+                            <property name="wordWrap">
+                             <bool>true</bool>
+                            </property>
+                           </widget>
+                          </item>
+                         </layout>
+                        </widget>
+                       </widget>
+                      </item>
+                     </layout>
+                    </widget>
+                   </widget>
+                  </item>
+                 </layout>
+                </widget>
+               </item>
               </layout>
              </widget>
             </item>

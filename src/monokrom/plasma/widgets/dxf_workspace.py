@@ -27,6 +27,7 @@ from ..dxf.model import (
     CutStyle,
     CutStyleOverride,
     DxfWarning,
+    LayerDefaults,
     LeadOverride,
     LeadSettings,
     LeadType,
@@ -37,6 +38,7 @@ from ..dxf.model import (
     PlacementMode,
     Role,
 )
+from ..dxf.perforate import default_cut_count, segments_length
 from ..dxf.presets import Presets
 from ..dxf.workspace import DxfWorkspaceState
 from ..dxf_service import export_path_for
@@ -76,9 +78,11 @@ class DxfWorkspace(QWidget):
         self._dxf_open_dialog = None
         self._dxf_file_view = None
         self._layer_no_kerf_checks = {}
+        self._selected_layer_name: Optional[str] = None
         self._mixed_fields = set()
         self._staged_fields = set()
         self._control_key_map = {}
+        self._layer_control_key_map = {}
         self._build_ui()
         self._bind_dxf_dialog()
         self._refresh_all(fit=False)
@@ -109,8 +113,16 @@ class DxfWorkspace(QWidget):
         )
         self.layer_table.horizontalHeader().setStretchLastSection(True)
         self.layer_table.verticalHeader().setVisible(False)
-        self.layer_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.layer_table.setSelectionMode(
+            QAbstractItemView.SelectionMode.SingleSelection
+        )
+        self.layer_table.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )
         self.layer_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.layer_table.itemSelectionChanged.connect(
+            self._on_layer_selection_changed
+        )
 
         self.view = ToolpathView(self.view_container)
         self.view.setMinimumSize(420, 360)
@@ -123,6 +135,7 @@ class DxfWorkspace(QWidget):
         self._populate_combos()
         self._setup_placement_controls()
         self._setup_cut_style_controls()
+        self._setup_layer_default_controls()
         self._build_control_key_map()
         self._connect_signals()
 
@@ -202,6 +215,74 @@ class DxfWorkspace(QWidget):
                 "sweep": self.spin_override_out_sweep,
             },
         }
+
+    def _setup_layer_default_controls(self) -> None:
+        for combo in (
+            self.cmb_layer_in_enabled,
+            self.cmb_layer_out_enabled,
+        ):
+            combo.addItem("Use global default", None)
+            combo.addItem("Enabled", True)
+            combo.addItem("Disabled", False)
+        self.cmb_layer_in_type.addItem("Use global default", None)
+        for label, value in LEAD_IN_TYPES:
+            self.cmb_layer_in_type.addItem(label, value.value)
+        self.cmb_layer_out_type.addItem("Use global default", None)
+        for label, value in LEAD_OUT_TYPES:
+            self.cmb_layer_out_type.addItem(label, value.value)
+        self.cmb_layer_cut_style.addItem("Use global default", None)
+        self.cmb_layer_cut_style.addItem("Normal Cut", CutStyle.NORMAL.value)
+        self.cmb_layer_cut_style.addItem(
+            "Perforate", CutStyle.PERFORATE.value
+        )
+        self.cmb_layer_cut_style.addItem("Tabs", "tabs")
+        combo_model = self.cmb_layer_cut_style.model()
+        if hasattr(combo_model, "item"):
+            tabs_item = combo_model.item(self.cmb_layer_cut_style.count() - 1)
+            if tabs_item is not None:
+                tabs_item.setEnabled(False)
+        self.cmb_layer_perforate_placement.addItem(
+            "Center", PerforatePlacement.CENTER.value
+        )
+        self.cmb_layer_perforate_placement.addItem(
+            "Ends", PerforatePlacement.ENDS.value
+        )
+        self._layer_control_key_map = {
+            self.cmb_layer_in_enabled: "in_enabled",
+            self.cmb_layer_in_type: "in_type",
+            self.chk_layer_in_use_length: "in_use_length",
+            self.spin_layer_in_length: "in_length",
+            self.chk_layer_in_use_radius: "in_use_radius",
+            self.spin_layer_in_radius: "in_radius",
+            self.chk_layer_in_use_angle: "in_use_angle",
+            self.spin_layer_in_angle: "in_angle",
+            self.chk_layer_in_use_sweep: "in_use_sweep",
+            self.spin_layer_in_sweep: "in_sweep",
+            self.cmb_layer_out_enabled: "out_enabled",
+            self.cmb_layer_out_type: "out_type",
+            self.chk_layer_out_use_length: "out_use_length",
+            self.spin_layer_out_length: "out_length",
+            self.chk_layer_out_use_radius: "out_use_radius",
+            self.spin_layer_out_radius: "out_radius",
+            self.chk_layer_out_use_sweep: "out_use_sweep",
+            self.spin_layer_out_sweep: "out_sweep",
+            self.cmb_layer_cut_style: "cut_style",
+            self.spin_layer_perforate_cut_size: "perf_cut_size",
+            self.cmb_layer_perforate_placement: "perf_placement",
+        }
+        for widget in self._layer_control_key_map:
+            if isinstance(widget, QCheckBox):
+                widget.stateChanged.connect(
+                    self._on_layer_default_control_changed
+                )
+            elif isinstance(widget, QComboBox):
+                widget.currentIndexChanged.connect(
+                    self._on_layer_default_control_changed
+                )
+            else:
+                widget.valueChanged.connect(
+                    self._on_layer_default_control_changed
+                )
 
     def _build_control_key_map(self) -> None:
         self._control_key_map = {
@@ -297,6 +378,7 @@ class DxfWorkspace(QWidget):
             self._refresh_lead_defaults()
             self._refresh_selected()
             self._refresh_placement()
+            self._refresh_layer_defaults()
             self._refresh_warnings()
             self._refresh_buttons()
             self.view.set_data(
@@ -332,9 +414,11 @@ class DxfWorkspace(QWidget):
 
     def _refresh_layers(self) -> None:
         model = self.state.model
+        selected_layer = self._selected_layer_name
         self.layer_table.setRowCount(0)
         self._layer_no_kerf_checks = {}
         if model is None:
+            self._selected_layer_name = None
             return
         self.layer_table.setRowCount(len(model.layers))
         for row, layer in enumerate(model.layers):
@@ -367,6 +451,181 @@ class DxfWorkspace(QWidget):
             )
             self.layer_table.setCellWidget(row, 3, no_kerf)
             self._layer_no_kerf_checks[layer.name] = no_kerf
+
+        selected_row = None
+        if selected_layer is not None:
+            for row in range(self.layer_table.rowCount()):
+                item = self.layer_table.item(row, 0)
+                if item is not None and item.text() == selected_layer:
+                    selected_row = row
+                    break
+        self.layer_table.blockSignals(True)
+        try:
+            if selected_row is None:
+                self.layer_table.clearSelection()
+                self._selected_layer_name = None
+            else:
+                self.layer_table.selectRow(selected_row)
+        finally:
+            self.layer_table.blockSignals(False)
+
+    def _on_layer_selection_changed(self) -> None:
+        if self._updating:
+            return
+        rows = self.layer_table.selectionModel().selectedRows()
+        if not rows:
+            self._selected_layer_name = None
+        else:
+            item = self.layer_table.item(rows[0].row(), 0)
+            self._selected_layer_name = item.text() if item is not None else None
+        self._updating = True
+        try:
+            self._refresh_layer_defaults()
+        finally:
+            self._updating = False
+
+    def _refresh_layer_defaults(self) -> None:
+        layer_name = self._selected_layer_name
+        if self.state.model is None or layer_name is None:
+            self.layer_defaults_group.setEnabled(False)
+            self.lbl_layer_defaults_target.setText(
+                "Select a layer row to edit its defaults"
+            )
+            return
+        self.layer_defaults_group.setEnabled(True)
+        self.lbl_layer_defaults_target.setText(
+            f"Defaults for layer '{layer_name}'"
+        )
+        defaults = self.state.layer_defaults.get(layer_name, LayerDefaults())
+        unit = self._unit_label()
+        for side in ("in", "out"):
+            prefix = f"layer_{side}"
+            lead = getattr(defaults, f"lead_{side}") or LeadOverride()
+            enabled_combo = getattr(self, f"cmb_{prefix}_enabled")
+            type_combo = getattr(self, f"cmb_{prefix}_type")
+            self._set_combo_data(enabled_combo, lead.enabled)
+            self._set_combo_data(type_combo, lead.type)
+            for field in ("length", "radius", "angle", "sweep"):
+                spin = getattr(self, f"spin_{prefix}_{field}", None)
+                if spin is None:
+                    continue
+                use_widget = getattr(self, f"chk_{prefix}_use_{field}")
+                value = getattr(lead, field)
+                use_widget.setChecked(value is not None)
+                spin.setEnabled(value is not None)
+                if value is None:
+                    value = self._default_lead_value(side, field)
+                spin.setValue(float(value))
+                spin.setSuffix(
+                    f" {unit}" if field in ("length", "radius") else " deg"
+                )
+        cut_style = defaults.cut_style
+        if cut_style is None:
+            self._set_combo_data(self.cmb_layer_cut_style, None)
+            self.layer_cut_style_stack.setCurrentIndex(0)
+            cut_size = 20.0 / (25.4 if not self.state.metric else 1.0)
+            placement = PerforatePlacement.CENTER
+        else:
+            style = cut_style.style
+            self._set_combo_data(self.cmb_layer_cut_style, style)
+            self.layer_cut_style_stack.setCurrentIndex(
+                1 if style is CutStyle.PERFORATE else 0
+            )
+            if style is CutStyle.PERFORATE:
+                cut_size = cut_style.perforate.cut_size
+                placement = cut_style.perforate.placement
+            else:
+                cut_size = 20.0 / (25.4 if not self.state.metric else 1.0)
+                placement = PerforatePlacement.CENTER
+        self.spin_layer_perforate_cut_size.setValue(cut_size)
+        self.spin_layer_perforate_cut_size.setSuffix(f" {unit}")
+        self._set_combo_data(self.cmb_layer_perforate_placement, placement)
+
+    def _layer_lead_override_from_controls(
+        self, side: str
+    ) -> Optional[LeadOverride]:
+        prefix = f"layer_{side}"
+        enabled_data = getattr(self, f"cmb_{prefix}_enabled").currentData()
+        if enabled_data is None:
+            enabled = None
+        elif enabled_data in (True, "true", 1):
+            enabled = True
+        else:
+            enabled = False
+        type_data = getattr(self, f"cmb_{prefix}_type").currentData()
+        lead_type = (
+            LeadType(str(type_data)) if type_data is not None else None
+        )
+        override = LeadOverride(enabled=enabled, type=lead_type)
+        for field in ("length", "radius", "angle", "sweep"):
+            spin = getattr(self, f"spin_{prefix}_{field}", None)
+            if spin is None:
+                continue
+            if getattr(self, f"chk_{prefix}_use_{field}").isChecked():
+                setattr(override, field, float(spin.value()))
+        return None if override.is_empty() else override
+
+    def _layer_defaults_from_controls(self) -> LayerDefaults:
+        lead_in = self._layer_lead_override_from_controls("in")
+        lead_out = self._layer_lead_override_from_controls("out")
+        style_data = self.cmb_layer_cut_style.currentData()
+        cut_style = None
+        if style_data is not None:
+            try:
+                style = CutStyle(str(style_data))
+            except ValueError:
+                style = CutStyle.NORMAL
+            if style is CutStyle.PERFORATE:
+                placement_data = self.cmb_layer_perforate_placement.currentData()
+                placement = (
+                    PerforatePlacement(str(placement_data))
+                    if placement_data is not None
+                    else PerforatePlacement.CENTER
+                )
+                cut_style = CutStyleOverride(
+                    style=CutStyle.PERFORATE,
+                    perforate=PerforateSettings(
+                        cut_size=self.spin_layer_perforate_cut_size.value(),
+                        cut_count=0,
+                        placement=placement,
+                    ),
+                )
+            else:
+                cut_style = CutStyleOverride(style=style)
+        return LayerDefaults(
+            lead_in=lead_in, lead_out=lead_out, cut_style=cut_style
+        )
+
+    def _on_layer_default_control_changed(self, *_args) -> None:
+        if (
+            self._updating
+            or self.state.model is None
+            or self._selected_layer_name is None
+        ):
+            return
+        style_data = self.cmb_layer_cut_style.currentData()
+        style = (
+            CutStyle(str(style_data))
+            if style_data is not None
+            else CutStyle.NORMAL
+        )
+        self.layer_cut_style_stack.setCurrentIndex(
+            1 if style is CutStyle.PERFORATE else 0
+        )
+        self._sync_layer_default_spin_enabled()
+        defaults = self._layer_defaults_from_controls()
+        self.state.set_layer_defaults(self._selected_layer_name, defaults)
+        self._refresh_view_and_status()
+
+    def _sync_layer_default_spin_enabled(self) -> None:
+        for side in ("in", "out"):
+            prefix = f"layer_{side}"
+            for field in ("length", "radius", "angle", "sweep"):
+                spin = getattr(self, f"spin_{prefix}_{field}", None)
+                if spin is None:
+                    continue
+                check = getattr(self, f"chk_{prefix}_use_{field}")
+                spin.setEnabled(check.isChecked())
 
     def _refresh_lead_defaults(self) -> None:
         settings = self.state.settings.lead_settings
@@ -620,6 +879,10 @@ class DxfWorkspace(QWidget):
                 controls[field].setSuffix(
                     f"{base_suffix} (mixed)" if mixed else base_suffix
                 )
+                controls[field].setEnabled(
+                    controls["use_" + field].checkState()
+                    != Qt.CheckState.Unchecked
+                )
                 if value_key not in self._staged_fields:
                     controls[field].setValue(float(value))
 
@@ -765,6 +1028,12 @@ class DxfWorkspace(QWidget):
                 effective = self.state.effective_cut_style(contour_id)
                 if effective.style is CutStyle.PERFORATE:
                     settings = copy.deepcopy(effective.perforate)
+                    if settings.cut_count <= 0 and contour is not None:
+                        settings.cut_count = default_cut_count(
+                            segments_length(contour.segments),
+                            settings.cut_size,
+                            settings.placement,
+                        )
                 else:
                     settings = self.state.default_perforate_settings(contour_id)
                     settings = (
@@ -832,7 +1101,24 @@ class DxfWorkspace(QWidget):
         else:
             override.lead_out = None if lead_override.is_empty() else lead_override
 
-    def _apply_field_values(self, ids: list[str], values: dict) -> None:
+    def _sync_override_spin_enabled(self, key: str) -> None:
+        if not (key.startswith("in_use_") or key.startswith("out_use_")):
+            return
+        side, field = key.split("_", 1)
+        attr = field[4:]
+        controls = self._override_controls[side]
+        spin = controls.get(attr)
+        if spin is None:
+            return
+        use_widget = controls.get("use_" + attr)
+        if use_widget is not None:
+            spin.setEnabled(
+                use_widget.checkState() != Qt.CheckState.Unchecked
+            )
+
+    def _apply_field_values(
+        self, ids: list[str], values: dict, clear_staged: bool = True
+    ) -> None:
         warnings: list[DxfWarning] = []
         updates: dict[str, ContourOverride] = {}
         changed = False
@@ -853,9 +1139,12 @@ class DxfWorkspace(QWidget):
             if new_override != current:
                 changed = True
             updates[contour_id] = new_override
-        self._staged_fields.clear()
-        self.btn_apply_selected.setEnabled(False)
+        if clear_staged:
+            self._staged_fields.clear()
+            self.btn_apply_selected.setEnabled(False)
         if not changed and not warnings:
+            if clear_staged:
+                self._refresh_view_and_status()
             return
         self.state.apply_overrides(updates, warnings=warnings)
         self._refresh_view_and_status()
@@ -887,12 +1176,13 @@ class DxfWorkspace(QWidget):
             return
         if key in self._mixed_fields:
             self._staged_fields.add(key)
+            self._sync_override_spin_enabled(key)
             self.btn_apply_selected.setEnabled(True)
             return
         value = self._widget_field_value(key)
         if value is _NO_CHANGE:
             return
-        self._apply_field_values(ids, {key: value})
+        self._apply_field_values(ids, {key: value}, clear_staged=False)
 
     def _refresh_placement(self) -> None:
         placement = self.state.placement
